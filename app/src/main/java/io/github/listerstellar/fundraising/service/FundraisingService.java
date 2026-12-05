@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service;
 
+import io.github.listerstellar.fundraising.dto.FundraisingPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingResponseDto;
 import io.github.listerstellar.fundraising.entity.Fundraising;
@@ -60,11 +61,11 @@ public interface FundraisingService {
      * Partially updates an existing fundraising campaign.
      *
      * @param fundraisingId UUID of the fundraising to update
-     * @param fundraisingRequestDto partial campaign data
+     * @param fundraisingPatchRequestDto partial campaign data
      * @return updated fundraising response DTO
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if campaign or creator not found
      */
-    FundraisingResponseDto partialUpdateFundraising(UUID fundraisingId, FundraisingRequestDto fundraisingRequestDto);
+    FundraisingResponseDto partialUpdateFundraising(UUID fundraisingId, FundraisingPatchRequestDto fundraisingPatchRequestDto);
 
     /**
      * Deletes a fundraising campaign by its unique identifier.

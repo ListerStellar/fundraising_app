@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service;
 
+import io.github.listerstellar.fundraising.dto.FundraisingPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingResponseDto;
 import io.github.listerstellar.fundraising.entity.Customer;
@@ -93,5 +94,61 @@ class FundraisingServiceImplTest {
 
         assertThatThrownBy(() -> fundraisingService.getFundraisingById(campaignId))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("partialUpdateFundraising updates only provided non-null fields")
+    void partialUpdateFundraising_updatesOnlyProvidedFields() {
+        UUID id = UUID.randomUUID();
+        UUID creatorId = UUID.randomUUID();
+        Customer creator = Customer.builder().id(creatorId).build();
+        Fundraising existing = Fundraising.builder()
+                .id(id)
+                .name("Old Name")
+                .goal(new BigDecimal("500.00"))
+                .description("Original Desc")
+                .creator(creator)
+                .build();
+
+        FundraisingPatchRequestDto patchDto = new FundraisingPatchRequestDto("Updated Name", null, null, null);
+        FundraisingResponseDto responseDto = new FundraisingResponseDto(id, "Updated Name", new BigDecimal("500.00"), "Original Desc", creatorId, Collections.emptySet());
+
+        when(fundraisingRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(fundraisingRepository.save(existing)).thenReturn(existing);
+        when(fundraisingMapper.toDto(existing)).thenReturn(responseDto);
+
+        FundraisingResponseDto result = fundraisingService.partialUpdateFundraising(id, patchDto);
+
+        assertThat(result.name()).isEqualTo("Updated Name");
+        assertThat(existing.getName()).isEqualTo("Updated Name");
+        assertThat(existing.getGoal()).isEqualTo(new BigDecimal("500.00"));
+        assertThat(existing.getDescription()).isEqualTo("Original Desc");
+        assertThat(existing.getCreator()).isEqualTo(creator);
+        verify(customerService, never()).getCustomerEntityById(any());
+        verify(fundraisingRepository).save(existing);
+    }
+
+    @Test
+    @DisplayName("deleteFundraisingById deletes when campaign exists")
+    void deleteFundraisingById_success() {
+        UUID id = UUID.randomUUID();
+        Fundraising campaign = Fundraising.builder().id(id).name("Campaign").goal(new BigDecimal("100.00")).build();
+        when(fundraisingRepository.findById(id)).thenReturn(Optional.of(campaign));
+
+        fundraisingService.deleteFundraisingById(id);
+
+        verify(fundraisingRepository).delete(campaign);
+    }
+
+    @Test
+    @DisplayName("deleteFundraisingById throws EntityNotFoundException when campaign does not exist")
+    void deleteFundraisingById_notFound_throwsException() {
+        UUID id = UUID.randomUUID();
+        when(fundraisingRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> fundraisingService.deleteFundraisingById(id))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        verify(fundraisingRepository, never()).delete(any());
     }
 }

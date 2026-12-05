@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.controller;
 
+import io.github.listerstellar.fundraising.dto.DonationPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationResponseDto;
 import io.github.listerstellar.fundraising.service.DonationService;
@@ -94,12 +95,13 @@ public class DonationController {
     @Operation(summary = "Partial update donation", description = "Partially updates an existing donation record")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Donation partially updated"),
+            @ApiResponse(responseCode = "400", description = "Invalid request payload"),
             @ApiResponse(responseCode = "404", description = "Donation, donor or campaign not found")
     })
     public ResponseEntity<DonationResponseDto> partialUpdateDonation(
             @Parameter(description = "Donation UUID") @PathVariable UUID id,
-            @RequestBody DonationRequestDto donationRequestDto) {
-        return ResponseEntity.ok(donationService.partialUpdateDonation(id, donationRequestDto));
+            @Valid @RequestBody DonationPatchRequestDto donationPatchRequestDto) {
+        return ResponseEntity.ok(donationService.partialUpdateDonation(id, donationPatchRequestDto));
     }
 
     @DeleteMapping("/{id}")

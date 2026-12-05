@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service.impl;
 
+import io.github.listerstellar.fundraising.dto.FundraisingPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingResponseDto;
 import io.github.listerstellar.fundraising.entity.Customer;
@@ -67,25 +68,23 @@ public class FundraisingServiceImpl implements FundraisingService {
     }
 
     @Override
-    public FundraisingResponseDto partialUpdateFundraising(UUID fundraisingId, FundraisingRequestDto fundraisingRequestDto) {
+    public FundraisingResponseDto partialUpdateFundraising(UUID fundraisingId, FundraisingPatchRequestDto fundraisingPatchRequestDto) {
         Fundraising fundraising = getFundraisingEntityById(fundraisingId);
 
-        if (fundraisingRequestDto.creatorId() != null) {
-            Customer customer = customerService.getCustomerEntityById(fundraisingRequestDto.creatorId());
+        if (fundraisingPatchRequestDto.creatorId() != null) {
+            Customer customer = customerService.getCustomerEntityById(fundraisingPatchRequestDto.creatorId());
             fundraising.setCreator(customer);
         }
-        if (fundraisingRequestDto.name() != null) fundraising.setName(fundraisingRequestDto.name());
-        if (fundraisingRequestDto.goal() != null) fundraising.setGoal(fundraisingRequestDto.goal());
-        if (fundraisingRequestDto.description() != null) fundraising.setDescription(fundraisingRequestDto.description());
+        if (fundraisingPatchRequestDto.name() != null) fundraising.setName(fundraisingPatchRequestDto.name());
+        if (fundraisingPatchRequestDto.goal() != null) fundraising.setGoal(fundraisingPatchRequestDto.goal());
+        if (fundraisingPatchRequestDto.description() != null) fundraising.setDescription(fundraisingPatchRequestDto.description());
 
         return fundraisingMapper.toDto(fundraisingRepository.save(fundraising));
     }
 
     @Override
     public void deleteFundraisingById(UUID fundraisingId) {
-        if (!fundraisingRepository.existsById(fundraisingId)) {
-            throw new EntityNotFoundException("Fundraising", fundraisingId.toString());
-        }
-        fundraisingRepository.deleteById(fundraisingId);
+        Fundraising fundraising = getFundraisingEntityById(fundraisingId);
+        fundraisingRepository.delete(fundraising);
     }
 }

@@ -154,4 +154,57 @@ class FundraisingRepositoryIntegrationTest {
         assertThat(rank2.username()).isEqualTo("alice");
         assertThat(rank2.totalDonated()).isEqualByComparingTo(new BigDecimal("350.00"));
     }
+
+    @Test
+    @DisplayName("Deleting Fundraising cascades to its donations and clears favourites from customers")
+    void testDeleteFundraising_cascadesDonationsAndClearsFavourites() {
+        Customer customer1 = entityManager.persistAndFlush(Customer.builder()
+                .username("fan1")
+                .email("fan1@example.com")
+                .build());
+
+        Customer customer2 = entityManager.persistAndFlush(Customer.builder()
+                .username("fan2")
+                .email("fan2@example.com")
+                .build());
+
+        Fundraising campaign = entityManager.persistAndFlush(Fundraising.builder()
+                .name("Community Garden")
+                .goal(new BigDecimal("2500.00"))
+                .creator(customer1)
+                .build());
+
+        customer1.addFavouriteFundraising(campaign);
+        customer2.addFavouriteFundraising(campaign);
+        entityManager.persist(customer1);
+        entityManager.persist(customer2);
+
+        entityManager.persist(Donation.builder()
+                .amount(new BigDecimal("100.00"))
+                .customer(customer1)
+                .fundraising(campaign)
+                .build());
+
+        entityManager.persist(Donation.builder()
+                .amount(new BigDecimal("200.00"))
+                .customer(customer2)
+                .fundraising(campaign)
+                .build());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Fundraising found = fundraisingRepository.findById(campaign.getId()).orElseThrow();
+        fundraisingRepository.delete(found);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(fundraisingRepository.findById(campaign.getId())).isEmpty();
+        assertThat(donationRepository.findAll()).isEmpty();
+
+        Customer reloadedCustomer1 = customerRepository.findById(customer1.getId()).orElseThrow();
+        Customer reloadedCustomer2 = customerRepository.findById(customer2.getId()).orElseThrow();
+        assertThat(reloadedCustomer1.getFavouriteFundraisings()).isEmpty();
+        assertThat(reloadedCustomer2.getFavouriteFundraisings()).isEmpty();
+    }
 }

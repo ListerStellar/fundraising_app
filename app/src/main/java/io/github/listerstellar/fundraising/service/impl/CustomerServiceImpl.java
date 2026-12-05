@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service.impl;
 
+import io.github.listerstellar.fundraising.dto.CustomerPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerResponseDto;
 import io.github.listerstellar.fundraising.entity.Customer;
@@ -67,6 +68,9 @@ public class CustomerServiceImpl implements CustomerService {
         if (customerRepository.existsByUsername(customerRequestDto.username())) {
             throw new CustomerAlreadyExistsException(customerRequestDto.username());
         }
+        if (customerRepository.existsByEmail(customerRequestDto.email())) {
+            throw new CustomerAlreadyExistsException(customerRequestDto.email());
+        }
         return customerMapper.toDto(customerRepository.save(customerMapper.toEntity(customerRequestDto)));
     }
 
@@ -93,35 +97,32 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public CustomerResponseDto partialUpdateCustomer(UUID customerId, CustomerRequestDto customerRequestDto) {
+    public CustomerResponseDto partialUpdateCustomer(UUID customerId, CustomerPatchRequestDto customerPatchRequestDto) {
         Customer customer = getCustomerEntityById(customerId);
 
-        if (customerRequestDto.username() != null
-                && !customer.getUsername().equals(customerRequestDto.username())
-                && customerRepository.existsByUsername(customerRequestDto.username())) {
-            throw new CustomerAlreadyExistsException(customerRequestDto.username());
+        if (customerPatchRequestDto.username() != null
+                && !customer.getUsername().equals(customerPatchRequestDto.username())
+                && customerRepository.existsByUsername(customerPatchRequestDto.username())) {
+            throw new CustomerAlreadyExistsException(customerPatchRequestDto.username());
         }
-        if (customerRequestDto.email() != null
-                && !customer.getEmail().equals(customerRequestDto.email())
-                && customerRepository.existsByEmail(customerRequestDto.email())) {
-            throw new CustomerAlreadyExistsException(customerRequestDto.email());
+        if (customerPatchRequestDto.email() != null
+                && !customer.getEmail().equals(customerPatchRequestDto.email())
+                && customerRepository.existsByEmail(customerPatchRequestDto.email())) {
+            throw new CustomerAlreadyExistsException(customerPatchRequestDto.email());
         }
 
-        if (customerRequestDto.username() != null) customer.setUsername(customerRequestDto.username());
-        if (customerRequestDto.email() != null) customer.setEmail(customerRequestDto.email());
-        if (customerRequestDto.firstName() != null) customer.setFirstName(customerRequestDto.firstName());
-        if (customerRequestDto.lastName() != null) customer.setLastName(customerRequestDto.lastName());
-        if (customerRequestDto.phoneNumber() != null) customer.setPhoneNumber(customerRequestDto.phoneNumber());
+        if (customerPatchRequestDto.username() != null) customer.setUsername(customerPatchRequestDto.username());
+        if (customerPatchRequestDto.email() != null) customer.setEmail(customerPatchRequestDto.email());
+        if (customerPatchRequestDto.firstName() != null) customer.setFirstName(customerPatchRequestDto.firstName());
+        if (customerPatchRequestDto.lastName() != null) customer.setLastName(customerPatchRequestDto.lastName());
+        if (customerPatchRequestDto.phoneNumber() != null) customer.setPhoneNumber(customerPatchRequestDto.phoneNumber());
 
         return customerMapper.toDto(customerRepository.save(customer));
     }
 
     @Override
     public void deleteCustomerById(UUID customerId) {
-        if (!customerRepository.existsById(customerId)) {
-            throw new EntityNotFoundException("Customer", customerId.toString());
-        }
-
-        customerRepository.deleteById(customerId);
+        Customer customer = getCustomerEntityById(customerId);
+        customerRepository.delete(customer);
     }
 }

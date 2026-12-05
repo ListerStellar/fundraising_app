@@ -1,6 +1,7 @@
 package io.github.listerstellar.fundraising.controller;
 
 import io.github.listerstellar.fundraising.dto.CustomerResponseDto;
+import io.github.listerstellar.fundraising.dto.FundraisingPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingResponseDto;
 import io.github.listerstellar.fundraising.dto.TopDonorDto;
@@ -89,20 +90,20 @@ public class FundraisingController {
     @Operation(summary = "Partial update fundraising campaign", description = "Partially updates an existing fundraising campaign")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Campaign partially updated"),
+            @ApiResponse(responseCode = "400", description = "Invalid request payload"),
             @ApiResponse(responseCode = "404", description = "Campaign or creator not found")
     })
     public ResponseEntity<FundraisingResponseDto> partialUpdateFundraising(
             @Parameter(description = "Fundraising UUID") @PathVariable UUID id,
-            @RequestBody FundraisingRequestDto fundraisingRequestDto) {
-        return ResponseEntity.ok(fundraisingService.partialUpdateFundraising(id, fundraisingRequestDto));
+            @Valid @RequestBody FundraisingPatchRequestDto fundraisingPatchRequestDto) {
+        return ResponseEntity.ok(fundraisingService.partialUpdateFundraising(id, fundraisingPatchRequestDto));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete fundraising campaign", description = "Deletes a fundraising campaign by UUID")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Campaign deleted successfully"),
-            @ApiResponse(responseCode = "404", description = "Campaign not found"),
-            @ApiResponse(responseCode = "409", description = "Cannot delete campaign with recorded donations")
+            @ApiResponse(responseCode = "404", description = "Campaign not found")
     })
     public ResponseEntity<Void> deleteFundraising(
             @Parameter(description = "Fundraising UUID") @PathVariable UUID id) {

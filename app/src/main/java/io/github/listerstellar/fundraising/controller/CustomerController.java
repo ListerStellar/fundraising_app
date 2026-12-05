@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.controller;
 
+import io.github.listerstellar.fundraising.dto.CustomerPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerResponseDto;
 import io.github.listerstellar.fundraising.dto.FundraisingResponseDto;
@@ -107,21 +108,21 @@ public class CustomerController {
     @Operation(summary = "Partial update customer", description = "Partially updates an existing customer profile")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Customer partially updated"),
+            @ApiResponse(responseCode = "400", description = "Invalid request payload"),
             @ApiResponse(responseCode = "404", description = "Customer not found"),
             @ApiResponse(responseCode = "409", description = "Username or email conflict with another account")
     })
     public ResponseEntity<CustomerResponseDto> partialUpdateCustomer(
             @Parameter(description = "Customer UUID") @PathVariable UUID id,
-            @RequestBody CustomerRequestDto customerRequestDto) {
-        return ResponseEntity.ok(customerService.partialUpdateCustomer(id, customerRequestDto));
+            @Valid @RequestBody CustomerPatchRequestDto customerPatchRequestDto) {
+        return ResponseEntity.ok(customerService.partialUpdateCustomer(id, customerPatchRequestDto));
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete customer", description = "Deletes a customer account by UUID")
+    @Operation(summary = "Delete customer", description = "Deletes a customer account by UUID along with associated campaigns and donations")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Customer deleted successfully"),
-            @ApiResponse(responseCode = "404", description = "Customer not found"),
-            @ApiResponse(responseCode = "409", description = "Customer cannot be deleted due to existing campaigns or donations")
+            @ApiResponse(responseCode = "404", description = "Customer not found")
     })
     public ResponseEntity<Void> deleteCustomer(
             @Parameter(description = "Customer UUID") @PathVariable UUID id) {

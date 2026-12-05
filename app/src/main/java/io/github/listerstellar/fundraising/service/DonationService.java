@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service;
 
+import io.github.listerstellar.fundraising.dto.DonationPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationResponseDto;
 import io.github.listerstellar.fundraising.dto.TopDonorDto;
@@ -86,11 +87,11 @@ public interface DonationService {
      * Partially updates an existing donation record.
      *
      * @param donationId UUID of the donation to update
-     * @param donationRequestDto partial donation data
+     * @param donationPatchRequestDto partial donation data
      * @return updated donation response DTO
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if donation, donor, or campaign is not found
      */
-    DonationResponseDto partialUpdateDonation(UUID donationId, DonationRequestDto donationRequestDto);
+    DonationResponseDto partialUpdateDonation(UUID donationId, DonationPatchRequestDto donationPatchRequestDto);
 
     /**
      * Deletes a donation by its unique identifier.

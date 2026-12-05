@@ -2,6 +2,7 @@ package io.github.listerstellar.fundraising.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.proxy.HibernateProxy;
 
 import java.math.BigDecimal;
 import java.util.HashSet;
@@ -21,7 +22,7 @@ public class Fundraising {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(length = 256)
+    @Column(nullable = false, length = 256)
     private String name;
 
     @Column(nullable = false)
@@ -38,16 +39,38 @@ public class Fundraising {
     @Builder.Default
     private Set<Customer> favouredByCustomers = new HashSet<>();
 
-    @Override
-    public boolean equals(Object o) {
-        if (o == null || getClass() != o.getClass()) return false;
-        Fundraising that = (Fundraising) o;
-        return Objects.equals(getId(), that.getId());
+    @OneToMany(mappedBy = "fundraising", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    @Builder.Default
+    private Set<Donation> donations = new HashSet<>();
+
+    @PreRemove
+    private void removeFromFavourites() {
+        for (Customer customer : new HashSet<>(favouredByCustomers)) {
+            customer.getFavouriteFundraisings().remove(this);
+        }
+        favouredByCustomers.clear();
     }
 
     @Override
-    public int hashCode() {
-        return Objects.hashCode(getId());
+    public final boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null) return false;
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) return false;
+        Fundraising that = (Fundraising) o;
+        return getId() != null && Objects.equals(getId(), that.getId());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 
     @Override

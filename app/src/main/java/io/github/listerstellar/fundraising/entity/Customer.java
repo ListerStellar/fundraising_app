@@ -2,6 +2,7 @@ package io.github.listerstellar.fundraising.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.proxy.HibernateProxy;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -44,6 +45,14 @@ public class Customer {
     @Builder.Default
     private Set<Fundraising> favouriteFundraisings = new HashSet<>();
 
+    @OneToMany(mappedBy = "creator", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    @Builder.Default
+    private Set<Fundraising> createdFundraisings = new HashSet<>();
+
+    @OneToMany(mappedBy = "customer", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    @Builder.Default
+    private Set<Donation> donations = new HashSet<>();
+
     public void addFavouriteFundraising(Fundraising fundraising) {
         this.favouriteFundraisings.add(fundraising);
         fundraising.getFavouredByCustomers().add(this);
@@ -55,15 +64,25 @@ public class Customer {
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (o == null || getClass() != o.getClass()) return false;
+    public final boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null) return false;
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) return false;
         Customer customer = (Customer) o;
-        return Objects.equals(getId(), customer.getId());
+        return getId() != null && Objects.equals(getId(), customer.getId());
     }
 
     @Override
-    public int hashCode() {
-        return Objects.hashCode(getId());
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 
     @Override

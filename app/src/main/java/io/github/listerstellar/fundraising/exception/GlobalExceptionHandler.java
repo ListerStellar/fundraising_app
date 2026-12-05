@@ -52,8 +52,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolationException(DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.warn("DataIntegrityViolationException: {}, at {}", ex.getMessage(), request.getRequestURI());
-        return buildProblemDetail(HttpStatus.CONFLICT, "Database integrity constraint violation: " + ex.getMostSpecificCause().getMessage(), request);
+        log.warn("DataIntegrityViolationException: {}, at {}", ex.getMostSpecificCause().getMessage(), request.getRequestURI());
+        return buildProblemDetail(HttpStatus.CONFLICT, "Data integrity violation: operation conflicts with existing data.", request);
     }
 
     @Override

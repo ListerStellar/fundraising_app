@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service.impl;
 
+import io.github.listerstellar.fundraising.dto.DonationPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationResponseDto;
 import io.github.listerstellar.fundraising.dto.TopDonorDto;
@@ -98,29 +99,27 @@ public class DonationServiceImpl implements DonationService {
     }
 
     @Override
-    public DonationResponseDto partialUpdateDonation(UUID donationId, DonationRequestDto donationRequestDto) {
+    public DonationResponseDto partialUpdateDonation(UUID donationId, DonationPatchRequestDto donationPatchRequestDto) {
         Donation donation = getDonationEntityById(donationId);
 
-        if (donationRequestDto.customerId() != null) {
-            Customer customer = customerService.getCustomerEntityById(donationRequestDto.customerId());
+        if (donationPatchRequestDto.customerId() != null) {
+            Customer customer = customerService.getCustomerEntityById(donationPatchRequestDto.customerId());
             donation.setCustomer(customer);
         }
-        if (donationRequestDto.fundraisingId() != null) {
-            Fundraising fundraising = fundraisingService.getFundraisingEntityById(donationRequestDto.fundraisingId());
+        if (donationPatchRequestDto.fundraisingId() != null) {
+            Fundraising fundraising = fundraisingService.getFundraisingEntityById(donationPatchRequestDto.fundraisingId());
             donation.setFundraising(fundraising);
         }
-        if (donationRequestDto.amount() != null) donation.setAmount(donationRequestDto.amount());
-        if (donationRequestDto.description() != null) donation.setDescription(donationRequestDto.description());
+        if (donationPatchRequestDto.amount() != null) donation.setAmount(donationPatchRequestDto.amount());
+        if (donationPatchRequestDto.description() != null) donation.setDescription(donationPatchRequestDto.description());
 
         return donationMapper.toDto(donationRepository.save(donation));
     }
 
     @Override
     public void deleteDonation(UUID donationId) {
-        if (!donationRepository.existsById(donationId)) {
-            throw new EntityNotFoundException("Donation", donationId.toString());
-        }
-        donationRepository.deleteById(donationId);
+        Donation donation = getDonationEntityById(donationId);
+        donationRepository.delete(donation);
     }
 
     @Override

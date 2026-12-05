@@ -1,6 +1,7 @@
 package io.github.listerstellar.fundraising.controller;
 
 import tools.jackson.databind.ObjectMapper;
+import io.github.listerstellar.fundraising.dto.DonationPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationRequestDto;
 import io.github.listerstellar.fundraising.entity.Customer;
 import io.github.listerstellar.fundraising.entity.Donation;
@@ -21,6 +22,7 @@ import java.math.BigDecimal;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -93,5 +95,65 @@ class DonationControllerSystemTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].amount").value(75.00));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/donations/{id} with zero amount returns 400 Bad Request")
+    void testPatchDonation_zeroAmount_returns400() throws Exception {
+        Customer donor = customerRepository.save(Customer.builder().username("donor_patch_1").email("dp1@mail.com").build());
+        Customer creator = customerRepository.save(Customer.builder().username("creator_patch_1").email("cp1@mail.com").build());
+        Fundraising campaign = fundraisingRepository.save(Fundraising.builder().name("Food Bank").goal(new BigDecimal("2000.00")).creator(creator).build());
+
+        Donation donation = donationRepository.save(Donation.builder()
+                .amount(new BigDecimal("50.00"))
+                .description("Happy to help")
+                .customer(donor)
+                .fundraising(campaign)
+                .build());
+
+        DonationPatchRequestDto invalidPatch = new DonationPatchRequestDto(
+                BigDecimal.ZERO,
+                null,
+                null,
+                null
+        );
+
+        mockMvc.perform(patch("/api/donations/{id}", donation.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidPatch)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/donations/{id} with valid partial payload returns 200 OK and preserves other fields")
+    void testPatchDonation_validPartialPayload_returns200() throws Exception {
+        Customer donor = customerRepository.save(Customer.builder().username("donor_patch_2").email("dp2@mail.com").build());
+        Customer creator = customerRepository.save(Customer.builder().username("creator_patch_2").email("cp2@mail.com").build());
+        Fundraising campaign = fundraisingRepository.save(Fundraising.builder().name("Medical Aid").goal(new BigDecimal("5000.00")).creator(creator).build());
+
+        Donation donation = donationRepository.save(Donation.builder()
+                .amount(new BigDecimal("50.00"))
+                .description("Stay strong")
+                .customer(donor)
+                .fundraising(campaign)
+                .build());
+
+        DonationPatchRequestDto validPatch = new DonationPatchRequestDto(
+                new BigDecimal("125.00"),
+                null,
+                null,
+                null
+        );
+
+        mockMvc.perform(patch("/api/donations/{id}", donation.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validPatch)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(donation.getId().toString()))
+                .andExpect(jsonPath("$.amount").value(125.00))
+                .andExpect(jsonPath("$.description").value("Stay strong"))
+                .andExpect(jsonPath("$.customerId").value(donor.getId().toString()))
+                .andExpect(jsonPath("$.fundraisingId").value(campaign.getId().toString()));
     }
 }

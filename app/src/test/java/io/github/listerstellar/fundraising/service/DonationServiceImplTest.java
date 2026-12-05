@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service;
 
+import io.github.listerstellar.fundraising.dto.DonationPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationRequestDto;
 import io.github.listerstellar.fundraising.dto.DonationResponseDto;
 import io.github.listerstellar.fundraising.dto.TopDonorDto;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.PageRequest;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,15 +91,62 @@ class DonationServiceImplTest {
     }
 
     @Test
+    @DisplayName("partialUpdateDonation updates only provided non-null fields")
+    void partialUpdateDonation_updatesOnlyProvidedFields() {
+        UUID id = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        UUID fundraisingId = UUID.randomUUID();
+        Customer customer = Customer.builder().id(customerId).build();
+        Fundraising fundraising = Fundraising.builder().id(fundraisingId).build();
+        Donation existing = Donation.builder()
+                .id(id)
+                .amount(new BigDecimal("50.00"))
+                .description("Initial note")
+                .customer(customer)
+                .fundraising(fundraising)
+                .build();
+
+        DonationPatchRequestDto patchDto = new DonationPatchRequestDto(new BigDecimal("150.00"), null, null, null);
+        DonationResponseDto responseDto = new DonationResponseDto(id, new BigDecimal("150.00"), Instant.now(), "Initial note", customerId, fundraisingId);
+
+        when(donationRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(donationRepository.save(existing)).thenReturn(existing);
+        when(donationMapper.toDto(existing)).thenReturn(responseDto);
+
+        DonationResponseDto result = donationService.partialUpdateDonation(id, patchDto);
+
+        assertThat(result.amount()).isEqualTo(new BigDecimal("150.00"));
+        assertThat(existing.getAmount()).isEqualTo(new BigDecimal("150.00"));
+        assertThat(existing.getDescription()).isEqualTo("Initial note");
+        assertThat(existing.getCustomer()).isEqualTo(customer);
+        assertThat(existing.getFundraising()).isEqualTo(fundraising);
+        verify(customerService, never()).getCustomerEntityById(any());
+        verify(fundraisingService, never()).getFundraisingEntityById(any());
+        verify(donationRepository).save(existing);
+    }
+
+    @Test
+    @DisplayName("deleteDonation deletes when donation exists")
+    void deleteDonation_success() {
+        UUID id = UUID.randomUUID();
+        Donation donation = Donation.builder().id(id).amount(new BigDecimal("25.00")).build();
+        when(donationRepository.findById(id)).thenReturn(Optional.of(donation));
+
+        donationService.deleteDonation(id);
+
+        verify(donationRepository).delete(donation);
+    }
+
+    @Test
     @DisplayName("deleteDonation throws EntityNotFoundException when donation does not exist")
     void deleteDonation_notFound_throwsException() {
         UUID id = UUID.randomUUID();
-        when(donationRepository.existsById(id)).thenReturn(false);
+        when(donationRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> donationService.deleteDonation(id))
                 .isInstanceOf(EntityNotFoundException.class);
 
-        verify(donationRepository, never()).deleteById(any());
+        verify(donationRepository, never()).delete(any());
     }
 
     @Test

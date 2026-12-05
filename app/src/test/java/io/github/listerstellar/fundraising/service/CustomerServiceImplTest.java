@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service;
 
+import io.github.listerstellar.fundraising.dto.CustomerPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerResponseDto;
 import io.github.listerstellar.fundraising.entity.Customer;
@@ -81,13 +82,14 @@ class CustomerServiceImplTest {
     }
 
     @Test
-    @DisplayName("createCustomer succeeds when username is unique")
+    @DisplayName("createCustomer succeeds when username and email are unique")
     void createCustomer_success() {
         CustomerRequestDto requestDto = new CustomerRequestDto("john", "john@example.com", "John", "Doe", "+123456");
         Customer entity = Customer.builder().id(UUID.randomUUID()).username("john").email("john@example.com").build();
         CustomerResponseDto responseDto = new CustomerResponseDto(entity.getId(), "john", "john@example.com", "John", "Doe", "+123456", Set.of());
 
         when(customerRepository.existsByUsername("john")).thenReturn(false);
+        when(customerRepository.existsByEmail("john@example.com")).thenReturn(false);
         when(customerMapper.toEntity(requestDto)).thenReturn(entity);
         when(customerRepository.save(entity)).thenReturn(entity);
         when(customerMapper.toDto(entity)).thenReturn(responseDto);
@@ -113,6 +115,20 @@ class CustomerServiceImplTest {
     }
 
     @Test
+    @DisplayName("createCustomer throws CustomerAlreadyExistsException when email already taken")
+    void createCustomer_duplicateEmail_throwsException() {
+        CustomerRequestDto requestDto = new CustomerRequestDto("john", "john@example.com", "John", "Doe", "+123456");
+        when(customerRepository.existsByUsername("john")).thenReturn(false);
+        when(customerRepository.existsByEmail("john@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> customerService.createCustomer(requestDto))
+                .isInstanceOf(CustomerAlreadyExistsException.class)
+                .hasMessageContaining("john@example.com");
+
+        verify(customerRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("updateCustomer throws CustomerAlreadyExistsException when email already taken by other")
     void updateCustomer_duplicateEmail_throwsException() {
         UUID id = UUID.randomUUID();
@@ -130,26 +146,57 @@ class CustomerServiceImplTest {
     }
 
     @Test
+    @DisplayName("partialUpdateCustomer updates only provided non-null fields")
+    void partialUpdateCustomer_updatesOnlyProvidedFields() {
+        UUID id = UUID.randomUUID();
+        Customer existing = Customer.builder()
+                .id(id)
+                .username("john")
+                .email("john@example.com")
+                .firstName("John")
+                .lastName("Doe")
+                .phoneNumber("+123456")
+                .build();
+        CustomerPatchRequestDto patchDto = new CustomerPatchRequestDto(null, null, "Johnny", null, null);
+        CustomerResponseDto responseDto = new CustomerResponseDto(id, "john", "john@example.com", "Johnny", "Doe", "+123456", Set.of());
+
+        when(customerRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(customerRepository.save(existing)).thenReturn(existing);
+        when(customerMapper.toDto(existing)).thenReturn(responseDto);
+
+        CustomerResponseDto result = customerService.partialUpdateCustomer(id, patchDto);
+
+        assertThat(result.firstName()).isEqualTo("Johnny");
+        assertThat(existing.getFirstName()).isEqualTo("Johnny");
+        assertThat(existing.getUsername()).isEqualTo("john");
+        assertThat(existing.getEmail()).isEqualTo("john@example.com");
+        assertThat(existing.getLastName()).isEqualTo("Doe");
+        assertThat(existing.getPhoneNumber()).isEqualTo("+123456");
+        verify(customerRepository).save(existing);
+    }
+
+    @Test
     @DisplayName("deleteCustomerById deletes when customer exists")
     void deleteCustomerById_success() {
         UUID id = UUID.randomUUID();
-        when(customerRepository.existsById(id)).thenReturn(true);
+        Customer customer = Customer.builder().id(id).username("john").email("john@example.com").build();
+        when(customerRepository.findById(id)).thenReturn(Optional.of(customer));
 
         customerService.deleteCustomerById(id);
 
-        verify(customerRepository).deleteById(id);
+        verify(customerRepository).delete(customer);
     }
 
     @Test
     @DisplayName("deleteCustomerById throws EntityNotFoundException when customer does not exist")
     void deleteCustomerById_notFound_throwsException() {
         UUID id = UUID.randomUUID();
-        when(customerRepository.existsById(id)).thenReturn(false);
+        when(customerRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> customerService.deleteCustomerById(id))
                 .isInstanceOf(EntityNotFoundException.class);
 
-        verify(customerRepository, never()).deleteById(any());
+        verify(customerRepository, never()).delete(any());
     }
 }
 

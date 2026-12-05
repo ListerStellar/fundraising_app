@@ -1,5 +1,6 @@
 package io.github.listerstellar.fundraising.service;
 
+import io.github.listerstellar.fundraising.dto.CustomerPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerResponseDto;
 import io.github.listerstellar.fundraising.entity.Customer;
@@ -79,12 +80,12 @@ public interface CustomerService {
      * Partially updates an existing customer profile.
      *
      * @param customerId UUID of the customer to update
-     * @param customerRequestDto partial profile data
+     * @param customerPatchRequestDto partial profile data
      * @return updated customer response DTO
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if customer is not found
      * @throws io.github.listerstellar.fundraising.exception.CustomerAlreadyExistsException if new username/email is taken by another customer
      */
-    CustomerResponseDto partialUpdateCustomer(UUID customerId, CustomerRequestDto customerRequestDto);
+    CustomerResponseDto partialUpdateCustomer(UUID customerId, CustomerPatchRequestDto customerPatchRequestDto);
 
     /**
      * Deletes a customer by unique identifier.
