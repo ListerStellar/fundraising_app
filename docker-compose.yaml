@@ -35,3 +35,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/fundraising_db
       SPRING_DATASOURCE_USERNAME: admin
       SPRING_DATASOURCE_PASSWORD: admin
+      JWT_SECRET: ${JWT_SECRET:-fundraising-platform-default-hs256-secret-key-min-32-bytes!}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-86400}
+      APP_ADMIN_USERNAME: ${APP_ADMIN_USERNAME:-admin}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-admin@example.com}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-admin123}

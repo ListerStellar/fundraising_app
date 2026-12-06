@@ -1,22 +1,25 @@
 package io.github.listerstellar.fundraising.controller;
 
-import tools.jackson.databind.ObjectMapper;
 import io.github.listerstellar.fundraising.dto.CustomerPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.CustomerRequestDto;
 import io.github.listerstellar.fundraising.entity.Customer;
 import io.github.listerstellar.fundraising.entity.Donation;
 import io.github.listerstellar.fundraising.entity.Fundraising;
+import io.github.listerstellar.fundraising.entity.Role;
 import io.github.listerstellar.fundraising.repository.CustomerRepository;
 import io.github.listerstellar.fundraising.repository.DonationRepository;
 import io.github.listerstellar.fundraising.repository.FundraisingRepository;
+import io.github.listerstellar.fundraising.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -45,25 +48,45 @@ class CustomerControllerSystemTest {
     @Autowired
     private DonationRepository donationRepository;
 
+    @Autowired
+    private JwtService jwtService;
+
+    private String adminBearer;
+
     @BeforeEach
     void setUp() {
         donationRepository.deleteAll();
         fundraisingRepository.deleteAll();
         customerRepository.deleteAll();
+
+        Customer admin = customerRepository.save(Customer.builder()
+                .username("sys_admin")
+                .email("sys_admin@example.com")
+                .passwordHash("hashed_admin_pw")
+                .role(Role.ADMIN)
+                .build());
+        adminBearer = "Bearer " + jwtService.generateToken(admin);
+    }
+
+    private String bearerFor(Customer customer) {
+        return "Bearer " + jwtService.generateToken(customer);
     }
 
     @Test
-    @DisplayName("POST /api/customers creates customer, returns 201 Created and Location header")
+    @DisplayName("POST /api/customers as ADMIN creates customer, returns 201 Created and Location header")
     void testCreateCustomer_returns201WithLocation() throws Exception {
         CustomerRequestDto request = new CustomerRequestDto(
                 "mark_smith",
                 "mark@example.com",
+                "secret123",
                 "Mark",
                 "Smith",
-                "+1234567890"
+                "+1234567890",
+                Role.USER
         );
 
         mockMvc.perform(post("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
@@ -71,26 +94,31 @@ class CustomerControllerSystemTest {
                 .andExpect(header().string("Location", containsString("/api/customers/")))
                 .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.username").value("mark_smith"))
-                .andExpect(jsonPath("$.email").value("mark@example.com"));
+                .andExpect(jsonPath("$.email").value("mark@example.com"))
+                .andExpect(jsonPath("$.role").value("USER"));
     }
 
     @Test
     @DisplayName("POST /api/customers with duplicate username returns 409 Conflict")
     void testCreateCustomer_duplicateUsername_returns409() throws Exception {
-        Customer existing = customerRepository.save(Customer.builder()
+        customerRepository.save(Customer.builder()
                 .username("duplicate_user")
                 .email("first@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         CustomerRequestDto duplicateRequest = new CustomerRequestDto(
                 "duplicate_user",
                 "second@example.com",
+                "secret123",
                 "John",
                 "Doe",
-                "+12345"
+                "+12345",
+                null
         );
 
         mockMvc.perform(post("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(duplicateRequest)))
                 .andExpect(status().isConflict())
@@ -104,12 +132,15 @@ class CustomerControllerSystemTest {
         CustomerRequestDto invalidRequest = new CustomerRequestDto(
                 "user1",
                 "not-an-email",
+                "secret123",
                 "First",
                 "Last",
-                "+12345"
+                "+12345",
+                null
         );
 
         mockMvc.perform(post("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidRequest)))
                 .andExpect(status().isBadRequest())
@@ -118,37 +149,43 @@ class CustomerControllerSystemTest {
     }
 
     @Test
-    @DisplayName("GET /api/customers/{id} with non-existent ID returns 404 Not Found")
+    @DisplayName("GET /api/customers/{id} with non-existent ID as ADMIN returns 404 Not Found")
     void testGetCustomerById_notFound_returns404() throws Exception {
         UUID nonExistentId = UUID.randomUUID();
 
-        mockMvc.perform(get("/api/customers/{id}", nonExistentId))
+        mockMvc.perform(get("/api/customers/{id}", nonExistentId)
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
 
     @Test
-    @DisplayName("DELETE /api/customers/{id} deletes customer and returns 204 No Content")
+    @DisplayName("DELETE /api/customers/{id} deletes own customer account and returns 204 No Content")
     void testDeleteCustomer_returns204() throws Exception {
         Customer customer = customerRepository.save(Customer.builder()
                 .username("to_delete")
                 .email("delete@example.com")
+                .passwordHash("test_hash")
                 .build());
 
-        mockMvc.perform(delete("/api/customers/{id}", customer.getId()))
+        mockMvc.perform(delete("/api/customers/{id}", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customer)))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/customers/{id}", customer.getId()))
+        mockMvc.perform(get("/api/customers/{id}", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    @DisplayName("POST /api/customers/{id}/favourites/{fundraisingId} adds favourite and returns 204")
+    @DisplayName("POST /api/customers/{id}/favourites/{fundraisingId} adds and removes own favourite")
     void testAddAndRemoveFavourite_returns204() throws Exception {
         Customer customer = customerRepository.save(Customer.builder()
                 .username("fan")
                 .email("fan@example.com")
+                .passwordHash("test_hash")
                 .build());
+        String fanBearer = bearerFor(customer);
 
         Fundraising campaign = fundraisingRepository.save(Fundraising.builder()
                 .name("Wildlife Sanctuary")
@@ -156,22 +193,22 @@ class CustomerControllerSystemTest {
                 .creator(customer)
                 .build());
 
-        // Add favourite
-        mockMvc.perform(post("/api/customers/{id}/favourites/{fundraisingId}", customer.getId(), campaign.getId()))
+        mockMvc.perform(post("/api/customers/{id}/favourites/{fundraisingId}", customer.getId(), campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, fanBearer))
                 .andExpect(status().isNoContent());
 
-        // Check favourite exists
-        mockMvc.perform(get("/api/customers/{id}/favourites", customer.getId()))
+        mockMvc.perform(get("/api/customers/{id}/favourites", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, fanBearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].name").value("Wildlife Sanctuary"));
 
-        // Remove favourite
-        mockMvc.perform(delete("/api/customers/{id}/favourites/{fundraisingId}", customer.getId(), campaign.getId()))
+        mockMvc.perform(delete("/api/customers/{id}/favourites/{fundraisingId}", customer.getId(), campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, fanBearer))
                 .andExpect(status().isNoContent());
 
-        // Check empty favourites
-        mockMvc.perform(get("/api/customers/{id}/favourites", customer.getId()))
+        mockMvc.perform(get("/api/customers/{id}/favourites", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, fanBearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
     }
@@ -182,17 +219,21 @@ class CustomerControllerSystemTest {
         customerRepository.save(Customer.builder()
                 .username("first_user")
                 .email("duplicate@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         CustomerRequestDto duplicateEmailRequest = new CustomerRequestDto(
                 "second_user",
                 "duplicate@example.com",
+                "secret123",
                 "Jane",
                 "Doe",
-                "+12345"
+                "+12345",
+                null
         );
 
         mockMvc.perform(post("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(duplicateEmailRequest)))
                 .andExpect(status().isConflict())
@@ -206,6 +247,7 @@ class CustomerControllerSystemTest {
         Customer customer = customerRepository.save(Customer.builder()
                 .username("patch_user")
                 .email("patch@example.com")
+                .passwordHash("test_hash")
                 .firstName("Original")
                 .lastName("User")
                 .phoneNumber("+111222333")
@@ -214,12 +256,15 @@ class CustomerControllerSystemTest {
         CustomerPatchRequestDto patchRequest = new CustomerPatchRequestDto(
                 null,
                 null,
+                null,
                 "Updated",
+                null,
                 null,
                 null
         );
 
         mockMvc.perform(patch("/api/customers/{id}", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customer))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(patchRequest)))
                 .andExpect(status().isOk())
@@ -237,6 +282,7 @@ class CustomerControllerSystemTest {
         Customer customer = customerRepository.save(Customer.builder()
                 .username("patch_email_user")
                 .email("valid@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         CustomerPatchRequestDto invalidEmailPatch = new CustomerPatchRequestDto(
@@ -244,10 +290,13 @@ class CustomerControllerSystemTest {
                 "not-a-valid-email",
                 null,
                 null,
+                null,
+                null,
                 null
         );
 
         mockMvc.perform(patch("/api/customers/{id}", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customer))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidEmailPatch)))
                 .andExpect(status().isBadRequest())
@@ -260,6 +309,7 @@ class CustomerControllerSystemTest {
         Customer customer = customerRepository.save(Customer.builder()
                 .username("patch_blank_user")
                 .email("blank@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         CustomerPatchRequestDto blankUsernamePatch = new CustomerPatchRequestDto(
@@ -267,14 +317,39 @@ class CustomerControllerSystemTest {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null
         );
 
         mockMvc.perform(patch("/api/customers/{id}", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customer))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(blankUsernamePatch)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/customers/{id} with 21-char phone number (+ and 20 digits) returns 400 Bad Request")
+    void testPatchCustomer_phoneOver20Chars_returns400() throws Exception {
+        Customer customer = customerRepository.save(Customer.builder()
+                .username("patch_phone_user")
+                .email("phone@example.com")
+                .passwordHash("test_hash")
+                .build());
+
+        CustomerPatchRequestDto longPhonePatch = new CustomerPatchRequestDto(
+                null, null, null, null, null, "+99999999999999999999", null
+        );
+
+        mockMvc.perform(patch("/api/customers/{id}", customer.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(longPhonePatch)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors.phoneNumber").exists());
     }
 
     @Test
@@ -283,11 +358,13 @@ class CustomerControllerSystemTest {
         Customer customerA = customerRepository.save(Customer.builder()
                 .username("creator_a")
                 .email("creator_a@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Customer customerB = customerRepository.save(Customer.builder()
                 .username("supporter_b")
                 .email("supporter_b@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaignF = fundraisingRepository.save(Fundraising.builder()
@@ -302,11 +379,10 @@ class CustomerControllerSystemTest {
                 .creator(customerB)
                 .build());
 
-        // Customer B favourites A's campaign via API
-        mockMvc.perform(post("/api/customers/{id}/favourites/{fundraisingId}", customerB.getId(), campaignF.getId()))
+        mockMvc.perform(post("/api/customers/{id}/favourites/{fundraisingId}", customerB.getId(), campaignF.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customerB)))
                 .andExpect(status().isNoContent());
 
-        // B donates to A's campaign, and A donates to B's campaign
         donationRepository.save(Donation.builder()
                 .amount(new BigDecimal("50.00"))
                 .customer(customerB)
@@ -319,24 +395,23 @@ class CustomerControllerSystemTest {
                 .fundraising(campaignG)
                 .build());
 
-        // Delete Customer A
-        mockMvc.perform(delete("/api/customers/{id}", customerA.getId()))
+        mockMvc.perform(delete("/api/customers/{id}", customerA.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customerA)))
                 .andExpect(status().isNoContent());
 
-        // Customer A and Campaign F are deleted
-        mockMvc.perform(get("/api/customers/{id}", customerA.getId()))
+        mockMvc.perform(get("/api/customers/{id}", customerA.getId())
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/fundraisings/{id}", campaignF.getId()))
                 .andExpect(status().isNotFound());
 
-        // Customer B and Campaign G still exist, and B's favourites no longer contain Campaign F
         mockMvc.perform(get("/api/fundraisings/{id}", campaignG.getId()))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/customers/{id}/favourites", customerB.getId()))
+        mockMvc.perform(get("/api/customers/{id}/favourites", customerB.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(customerB)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
 
-        // All donations referencing A or F were cascade-deleted
         assertThat(donationRepository.findAll()).isEmpty();
     }
 }

@@ -13,6 +13,16 @@ spring:
       hibernate:
         format_sql: true
 
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:fundraising-platform-default-hs256-secret-key-min-32-bytes!}
+      expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
+    admin:
+      username: ${APP_ADMIN_USERNAME:admin}
+      email: ${APP_ADMIN_EMAIL:admin@example.com}
+      password: ${APP_ADMIN_PASSWORD:admin123}
+
 springdoc:
   api-docs:
     path: /api-docs

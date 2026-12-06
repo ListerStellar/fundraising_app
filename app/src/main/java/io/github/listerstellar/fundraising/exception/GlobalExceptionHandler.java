@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -50,9 +52,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return buildProblemDetail(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
     }
 
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleAuthenticationException(AuthenticationException ex, HttpServletRequest request) {
+        log.warn("AuthenticationException at {}: {}", request.getRequestURI(), ex.getMessage());
+        return buildProblemDetail(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDeniedException(AccessDeniedException ex, HttpServletRequest request) {
+        log.warn("AccessDeniedException at {}: {}", request.getRequestURI(), ex.getMessage());
+        return buildProblemDetail(HttpStatus.FORBIDDEN, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolationException(DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.warn("DataIntegrityViolationException: {}, at {}", ex.getMostSpecificCause().getMessage(), request.getRequestURI());
+        log.warn("DataIntegrityViolationException at {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
         return buildProblemDetail(HttpStatus.CONFLICT, "Data integrity violation: operation conflicts with existing data.", request);
     }
 
@@ -76,6 +90,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setProperty("errors", errors);
 
         return ResponseEntity.badRequest().body(problem);
+    }
+
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            Object body,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode statusCode,
+            @NonNull WebRequest request) {
+        if (body instanceof ProblemDetail problem) {
+            if (problem.getProperties() == null || !problem.getProperties().containsKey("timestamp")) {
+                problem.setProperty("timestamp", Instant.now());
+            }
+            if (problem.getInstance() == null && request instanceof ServletWebRequest servletWebRequest) {
+                problem.setInstance(URI.create(servletWebRequest.getRequest().getRequestURI()));
+            }
+        }
+        return super.createResponseEntity(body, headers, statusCode, request);
     }
 
     @ExceptionHandler(Exception.class)

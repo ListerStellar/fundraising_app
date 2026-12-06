@@ -26,8 +26,8 @@ class DonationRepositoryIntegrationTest {
     @Test
     @DisplayName("Find donations by customer ID and fundraising ID")
     void testFindDonations() {
-        Customer donor = entityManager.persistAndFlush(Customer.builder().username("donor").email("donor@mail.com").build());
-        Customer creator = entityManager.persistAndFlush(Customer.builder().username("creator").email("creator@mail.com").build());
+        Customer donor = entityManager.persistAndFlush(Customer.builder().username("donor").email("donor@mail.com").passwordHash("test_hash").build());
+        Customer creator = entityManager.persistAndFlush(Customer.builder().username("creator").email("creator@mail.com").passwordHash("test_hash").build());
         Fundraising campaign = entityManager.persistAndFlush(Fundraising.builder().name("Help").goal(new BigDecimal("1000")).creator(creator).build());
 
         Donation donation = entityManager.persistAndFlush(

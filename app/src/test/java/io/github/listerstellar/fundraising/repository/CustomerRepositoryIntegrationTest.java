@@ -35,6 +35,7 @@ class CustomerRepositoryIntegrationTest {
         Customer customer = Customer.builder()
                 .username("uniqueuser")
                 .email("user@mail.com")
+                .passwordHash("test_hash")
                 .firstName("Test")
                 .lastName("User")
                 .build();
@@ -53,6 +54,7 @@ class CustomerRepositoryIntegrationTest {
         Customer customer = Customer.builder()
                 .username("findme")
                 .email("findme@mail.com")
+                .passwordHash("test_hash")
                 .build();
         entityManager.persistAndFlush(customer);
 
@@ -71,11 +73,13 @@ class CustomerRepositoryIntegrationTest {
         Customer customerA = entityManager.persistAndFlush(Customer.builder()
                 .username("customer_a")
                 .email("a@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Customer customerB = entityManager.persistAndFlush(Customer.builder()
                 .username("customer_b")
                 .email("b@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising fundraisingF = entityManager.persistAndFlush(Fundraising.builder()

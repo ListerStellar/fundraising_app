@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -60,11 +61,14 @@ public class FundraisingController {
     }
 
     @PostMapping
-    @Operation(summary = "Create a fundraising campaign", description = "Creates a new charitable fundraising campaign")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Create a fundraising campaign", description = "Creates a new charitable fundraising campaign (creatorId defaults to authenticated user)")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Campaign created successfully",
                     headers = @Header(name = "Location", description = "URI of the newly created campaign")),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to create a campaign on behalf of another user"),
             @ApiResponse(responseCode = "404", description = "Creator customer not found")
     })
     public ResponseEntity<FundraisingResponseDto> createFundraising(
@@ -74,10 +78,13 @@ public class FundraisingController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update fundraising campaign", description = "Fully updates an existing fundraising campaign")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Update fundraising campaign", description = "Fully updates own fundraising campaign (or any campaign as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Campaign updated successfully"),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's campaign"),
             @ApiResponse(responseCode = "404", description = "Campaign or creator not found")
     })
     public ResponseEntity<FundraisingResponseDto> updateFundraising(
@@ -87,10 +94,13 @@ public class FundraisingController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "Partial update fundraising campaign", description = "Partially updates an existing fundraising campaign")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Partial update fundraising campaign", description = "Partially updates own fundraising campaign (or any campaign as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Campaign partially updated"),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's campaign"),
             @ApiResponse(responseCode = "404", description = "Campaign or creator not found")
     })
     public ResponseEntity<FundraisingResponseDto> partialUpdateFundraising(
@@ -100,9 +110,12 @@ public class FundraisingController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete fundraising campaign", description = "Deletes a fundraising campaign by UUID")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Delete fundraising campaign", description = "Deletes own fundraising campaign (or any campaign as ADMIN) along with its donations")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Campaign deleted successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to delete another user's campaign"),
             @ApiResponse(responseCode = "404", description = "Campaign not found")
     })
     public ResponseEntity<Void> deleteFundraising(
@@ -112,9 +125,12 @@ public class FundraisingController {
     }
 
     @GetMapping("/{id}/favoured")
-    @Operation(summary = "Get customers who favourited campaign", description = "Retrieves customers who added this campaign to favourites")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Get customers who favourited campaign (ADMIN)", description = "Retrieves customers who added this campaign to favourites")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "List of customers retrieved"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Admin role required"),
             @ApiResponse(responseCode = "404", description = "Campaign not found")
     })
     public ResponseEntity<List<CustomerResponseDto>> getFavouredByCustomersById(

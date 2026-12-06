@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -65,11 +66,14 @@ public class DonationController {
     }
 
     @PostMapping
-    @Operation(summary = "Create donation", description = "Registers a new donation for a fundraising campaign")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Create donation", description = "Registers a new donation for a fundraising campaign (customerId defaults to authenticated user)")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Donation processed successfully",
                     headers = @Header(name = "Location", description = "URI of the newly created donation")),
             @ApiResponse(responseCode = "400", description = "Invalid donation payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to donate on behalf of another user"),
             @ApiResponse(responseCode = "404", description = "Donor customer or campaign not found")
     })
     public ResponseEntity<DonationResponseDto> createDonation(
@@ -79,10 +83,13 @@ public class DonationController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update donation", description = "Fully updates an existing donation record")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Update donation", description = "Fully updates own donation record (or any donation as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Donation updated successfully"),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's donation"),
             @ApiResponse(responseCode = "404", description = "Donation, donor or campaign not found")
     })
     public ResponseEntity<DonationResponseDto> updateDonation(
@@ -92,10 +99,13 @@ public class DonationController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "Partial update donation", description = "Partially updates an existing donation record")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Partial update donation", description = "Partially updates own donation record (or any donation as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Donation partially updated"),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's donation"),
             @ApiResponse(responseCode = "404", description = "Donation, donor or campaign not found")
     })
     public ResponseEntity<DonationResponseDto> partialUpdateDonation(
@@ -105,9 +115,12 @@ public class DonationController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete donation", description = "Deletes a donation record by UUID")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Delete donation", description = "Deletes own donation record (or any donation as ADMIN) by UUID")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Donation deleted successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to delete another user's donation"),
             @ApiResponse(responseCode = "404", description = "Donation not found")
     })
     public ResponseEntity<Void> deleteDonation(

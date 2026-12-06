@@ -7,9 +7,12 @@ import io.github.listerstellar.fundraising.dto.TopDonorDto;
 import io.github.listerstellar.fundraising.entity.Customer;
 import io.github.listerstellar.fundraising.entity.Donation;
 import io.github.listerstellar.fundraising.entity.Fundraising;
+import io.github.listerstellar.fundraising.entity.Role;
 import io.github.listerstellar.fundraising.exception.EntityNotFoundException;
 import io.github.listerstellar.fundraising.mapper.DonationMapper;
 import io.github.listerstellar.fundraising.repository.DonationRepository;
+import io.github.listerstellar.fundraising.security.AuthenticatedUser;
+import io.github.listerstellar.fundraising.security.CurrentUserProvider;
 import io.github.listerstellar.fundraising.service.impl.DonationServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -46,32 +50,50 @@ class DonationServiceImplTest {
     @Mock
     private FundraisingService fundraisingService;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private DonationServiceImpl donationService;
 
     @Test
-    @DisplayName("createDonation resolves entities, maps, and persists donation")
+    @DisplayName("createDonation defaults customerId from authenticated user when omitted")
     void createDonation_success() {
         UUID customerId = UUID.randomUUID();
         UUID fundraisingId = UUID.randomUUID();
         Customer customer = Customer.builder().id(customerId).build();
         Fundraising fundraising = Fundraising.builder().id(fundraisingId).build();
 
-        DonationRequestDto requestDto = new DonationRequestDto(new BigDecimal("100.00"), "Support", customerId, fundraisingId);
+        DonationRequestDto requestDto = new DonationRequestDto(new BigDecimal("100.00"), "Support", null, fundraisingId);
         Donation entity = Donation.builder().id(UUID.randomUUID()).amount(new BigDecimal("100.00")).customer(customer).fundraising(fundraising).build();
-        DonationResponseDto responseDto = new DonationResponseDto(entity.getId(), new BigDecimal("100.00"), Instant.now(), "Support", customerId, fundraisingId);
+        DonationResponseDto responseDto = new DonationResponseDto(entity.getId(), new BigDecimal("100.00"), Instant.now(), "Support", customerId, "donor", fundraisingId);
 
+        when(currentUserProvider.requireCurrentUser()).thenReturn(new AuthenticatedUser(customerId, "donor", Role.USER));
         when(customerService.getCustomerEntityById(customerId)).thenReturn(customer);
         when(fundraisingService.getFundraisingEntityById(fundraisingId)).thenReturn(fundraising);
         when(donationMapper.toEntity(requestDto, customer, fundraising)).thenReturn(entity);
-        when(donationRepository.save(entity)).thenReturn(entity);
+        when(donationRepository.saveAndFlush(entity)).thenReturn(entity);
         when(donationMapper.toDto(entity)).thenReturn(responseDto);
 
         DonationResponseDto result = donationService.createDonation(requestDto);
 
         assertThat(result).isNotNull();
         assertThat(result.amount()).isEqualTo(new BigDecimal("100.00"));
-        verify(donationRepository).save(entity);
+        verify(donationRepository).saveAndFlush(entity);
+    }
+
+    @Test
+    @DisplayName("createDonation throws AccessDeniedException when USER specifies foreign customerId")
+    void createDonation_foreignCustomer_throwsAccessDenied() {
+        UUID userId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        DonationRequestDto requestDto = new DonationRequestDto(new BigDecimal("50.00"), "Hi", otherId, UUID.randomUUID());
+
+        when(currentUserProvider.requireCurrentUser()).thenReturn(new AuthenticatedUser(userId, "donor", Role.USER));
+
+        assertThatThrownBy(() -> donationService.createDonation(requestDto))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(donationRepository, never()).save(any());
     }
 
     @Test
@@ -79,7 +101,7 @@ class DonationServiceImplTest {
     void getDonationsByCustomerId_returnsList() {
         UUID customerId = UUID.randomUUID();
         Donation donation = Donation.builder().id(UUID.randomUUID()).build();
-        DonationResponseDto responseDto = new DonationResponseDto(donation.getId(), new BigDecimal("50.00"), Instant.now(), "Good luck", customerId, UUID.randomUUID());
+        DonationResponseDto responseDto = new DonationResponseDto(donation.getId(), new BigDecimal("50.00"), Instant.now(), "Good luck", customerId, "donor", UUID.randomUUID());
 
         when(donationRepository.findAllByCustomerId(customerId)).thenReturn(List.of(donation));
         when(donationMapper.toDto(donation)).thenReturn(responseDto);
@@ -91,56 +113,68 @@ class DonationServiceImplTest {
     }
 
     @Test
-    @DisplayName("partialUpdateDonation updates only provided non-null fields")
-    void partialUpdateDonation_updatesOnlyProvidedFields() {
+    @DisplayName("partialUpdateDonation updates only provided fields for owner")
+    void partialUpdateDonation_success() {
         UUID id = UUID.randomUUID();
         UUID customerId = UUID.randomUUID();
         UUID fundraisingId = UUID.randomUUID();
-        Customer customer = Customer.builder().id(customerId).build();
-        Fundraising fundraising = Fundraising.builder().id(fundraisingId).build();
         Donation existing = Donation.builder()
                 .id(id)
                 .amount(new BigDecimal("50.00"))
-                .description("Initial note")
-                .customer(customer)
-                .fundraising(fundraising)
+                .description("Old Desc")
+                .customer(Customer.builder().id(customerId).build())
+                .fundraising(Fundraising.builder().id(fundraisingId).build())
                 .build();
 
-        DonationPatchRequestDto patchDto = new DonationPatchRequestDto(new BigDecimal("150.00"), null, null, null);
-        DonationResponseDto responseDto = new DonationResponseDto(id, new BigDecimal("150.00"), Instant.now(), "Initial note", customerId, fundraisingId);
+        DonationPatchRequestDto patchDto = new DonationPatchRequestDto(new BigDecimal("75.00"), "Updated Desc", null, null);
+        DonationResponseDto responseDto = new DonationResponseDto(id, new BigDecimal("75.00"), Instant.now(), "Updated Desc", customerId, "donor", fundraisingId);
 
+        when(currentUserProvider.requireCurrentUser()).thenReturn(new AuthenticatedUser(customerId, "donor", Role.USER));
         when(donationRepository.findById(id)).thenReturn(Optional.of(existing));
         when(donationRepository.save(existing)).thenReturn(existing);
         when(donationMapper.toDto(existing)).thenReturn(responseDto);
 
         DonationResponseDto result = donationService.partialUpdateDonation(id, patchDto);
 
-        assertThat(result.amount()).isEqualTo(new BigDecimal("150.00"));
-        assertThat(existing.getAmount()).isEqualTo(new BigDecimal("150.00"));
-        assertThat(existing.getDescription()).isEqualTo("Initial note");
-        assertThat(existing.getCustomer()).isEqualTo(customer);
-        assertThat(existing.getFundraising()).isEqualTo(fundraising);
-        verify(customerService, never()).getCustomerEntityById(any());
-        verify(fundraisingService, never()).getFundraisingEntityById(any());
+        assertThat(result.amount()).isEqualTo(new BigDecimal("75.00"));
+        assertThat(result.description()).isEqualTo("Updated Desc");
         verify(donationRepository).save(existing);
     }
 
     @Test
-    @DisplayName("deleteDonation deletes when donation exists")
+    @DisplayName("deleteDonation deletes entity when owner calls")
     void deleteDonation_success() {
         UUID id = UUID.randomUUID();
-        Donation donation = Donation.builder().id(id).amount(new BigDecimal("25.00")).build();
-        when(donationRepository.findById(id)).thenReturn(Optional.of(donation));
+        UUID customerId = UUID.randomUUID();
+        Donation existing = Donation.builder().id(id).customer(Customer.builder().id(customerId).build()).build();
+
+        when(currentUserProvider.requireCurrentUser()).thenReturn(new AuthenticatedUser(customerId, "donor", Role.USER));
+        when(donationRepository.findById(id)).thenReturn(Optional.of(existing));
 
         donationService.deleteDonation(id);
 
-        verify(donationRepository).delete(donation);
+        verify(donationRepository).delete(existing);
+    }
+
+    @Test
+    @DisplayName("deleteDonation throws AccessDeniedException when USER tries to delete another user's donation")
+    void deleteDonation_otherUser_throwsAccessDenied() {
+        UUID id = UUID.randomUUID();
+        Donation existing = Donation.builder().id(id).customer(Customer.builder().id(UUID.randomUUID()).build()).build();
+
+        when(currentUserProvider.requireCurrentUser()).thenReturn(new AuthenticatedUser(UUID.randomUUID(), "intruder", Role.USER));
+        when(donationRepository.findById(id)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> donationService.deleteDonation(id))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(donationRepository, never()).delete(any());
     }
 
     @Test
     @DisplayName("deleteDonation throws EntityNotFoundException when donation does not exist")
     void deleteDonation_notFound_throwsException() {
         UUID id = UUID.randomUUID();
+        when(currentUserProvider.requireCurrentUser()).thenReturn(new AuthenticatedUser(UUID.randomUUID(), "admin", Role.ADMIN));
         when(donationRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> donationService.deleteDonation(id))

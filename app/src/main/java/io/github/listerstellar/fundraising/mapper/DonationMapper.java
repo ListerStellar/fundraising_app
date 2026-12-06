@@ -18,6 +18,7 @@ public class DonationMapper {
                 donation.getDonationDate(),
                 donation.getDescription(),
                 donation.getCustomer().getId(),
+                donation.getCustomer().getUsername(),
                 donation.getFundraising().getId()
         );
     }

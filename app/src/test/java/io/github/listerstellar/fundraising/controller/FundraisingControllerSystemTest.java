@@ -1,6 +1,5 @@
 package io.github.listerstellar.fundraising.controller;
 
-import tools.jackson.databind.ObjectMapper;
 import io.github.listerstellar.fundraising.dto.FundraisingPatchRequestDto;
 import io.github.listerstellar.fundraising.dto.FundraisingRequestDto;
 import io.github.listerstellar.fundraising.entity.Customer;
@@ -9,17 +8,19 @@ import io.github.listerstellar.fundraising.entity.Fundraising;
 import io.github.listerstellar.fundraising.repository.CustomerRepository;
 import io.github.listerstellar.fundraising.repository.DonationRepository;
 import io.github.listerstellar.fundraising.repository.FundraisingRepository;
+import io.github.listerstellar.fundraising.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -45,11 +46,18 @@ class FundraisingControllerSystemTest {
     @Autowired
     private DonationRepository donationRepository;
 
+    @Autowired
+    private JwtService jwtService;
+
     @BeforeEach
     void setUp() {
         donationRepository.deleteAll();
         fundraisingRepository.deleteAll();
         customerRepository.deleteAll();
+    }
+
+    private String bearerFor(Customer customer) {
+        return "Bearer " + jwtService.generateToken(customer);
     }
 
     @Test
@@ -58,16 +66,18 @@ class FundraisingControllerSystemTest {
         Customer creator = customerRepository.save(Customer.builder()
                 .username("creator")
                 .email("creator@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         FundraisingRequestDto request = new FundraisingRequestDto(
                 "School Books Drive",
                 new BigDecimal("5000.00"),
                 "Buying textbooks for local schools",
-                creator.getId()
+                null
         );
 
         mockMvc.perform(post("/api/fundraisings")
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(creator))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
@@ -76,7 +86,8 @@ class FundraisingControllerSystemTest {
                 .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.name").value("School Books Drive"))
                 .andExpect(jsonPath("$.goal").value(5000.00))
-                .andExpect(jsonPath("$.creatorId").value(creator.getId().toString()));
+                .andExpect(jsonPath("$.creatorId").value(creator.getId().toString()))
+                .andExpect(jsonPath("$.creatorUsername").value("creator"));
     }
 
     @Test
@@ -85,6 +96,7 @@ class FundraisingControllerSystemTest {
         Customer creator = customerRepository.save(Customer.builder()
                 .username("organizer")
                 .email("organizer@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = fundraisingRepository.save(Fundraising.builder()
@@ -96,6 +108,7 @@ class FundraisingControllerSystemTest {
         Customer donor1 = customerRepository.save(Customer.builder()
                 .username("top_donor")
                 .email("top@example.com")
+                .passwordHash("test_hash")
                 .firstName("Elon")
                 .lastName("Musk")
                 .build());
@@ -103,18 +116,17 @@ class FundraisingControllerSystemTest {
         Customer donor2 = customerRepository.save(Customer.builder()
                 .username("regular_donor")
                 .email("regular@example.com")
+                .passwordHash("test_hash")
                 .firstName("Bill")
                 .lastName("Gates")
                 .build());
 
-        // donor1 gives 1000.00
         donationRepository.save(Donation.builder()
                 .amount(new BigDecimal("1000.00"))
                 .customer(donor1)
                 .fundraising(campaign)
                 .build());
 
-        // donor2 gives 250.00
         donationRepository.save(Donation.builder()
                 .amount(new BigDecimal("250.00"))
                 .customer(donor2)
@@ -136,11 +148,13 @@ class FundraisingControllerSystemTest {
         Customer creator = customerRepository.save(Customer.builder()
                 .username("campaign_creator")
                 .email("campaign_creator@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Customer fan = customerRepository.save(Customer.builder()
                 .username("campaign_fan")
                 .email("campaign_fan@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = fundraisingRepository.save(Fundraising.builder()
@@ -149,19 +163,18 @@ class FundraisingControllerSystemTest {
                 .creator(creator)
                 .build());
 
-        // Fan favourites the campaign
-        mockMvc.perform(post("/api/customers/{id}/favourites/{fundraisingId}", fan.getId(), campaign.getId()))
+        mockMvc.perform(post("/api/customers/{id}/favourites/{fundraisingId}", fan.getId(), campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(fan)))
                 .andExpect(status().isNoContent());
 
-        // Fan donates to the campaign
         donationRepository.save(Donation.builder()
                 .amount(new BigDecimal("300.00"))
                 .customer(fan)
                 .fundraising(campaign)
                 .build());
 
-        // Delete the campaign
-        mockMvc.perform(delete("/api/fundraisings/{id}", campaign.getId()))
+        mockMvc.perform(delete("/api/fundraisings/{id}", campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(creator)))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/fundraisings/{id}", campaign.getId()))
@@ -169,7 +182,8 @@ class FundraisingControllerSystemTest {
 
         assertThat(donationRepository.findAll()).isEmpty();
 
-        mockMvc.perform(get("/api/customers/{id}/favourites", fan.getId()))
+        mockMvc.perform(get("/api/customers/{id}/favourites", fan.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(fan)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
     }
@@ -180,6 +194,7 @@ class FundraisingControllerSystemTest {
         Customer creator = customerRepository.save(Customer.builder()
                 .username("patch_creator_1")
                 .email("patch_creator_1@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = fundraisingRepository.save(Fundraising.builder()
@@ -197,6 +212,7 @@ class FundraisingControllerSystemTest {
         );
 
         mockMvc.perform(patch("/api/fundraisings/{id}", campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(creator))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidGoalPatch)))
                 .andExpect(status().isBadRequest())
@@ -209,6 +225,7 @@ class FundraisingControllerSystemTest {
         Customer creator = customerRepository.save(Customer.builder()
                 .username("patch_creator_2")
                 .email("patch_creator_2@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = fundraisingRepository.save(Fundraising.builder()
@@ -226,6 +243,7 @@ class FundraisingControllerSystemTest {
         );
 
         mockMvc.perform(patch("/api/fundraisings/{id}", campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(creator))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(blankNamePatch)))
                 .andExpect(status().isBadRequest())
@@ -238,6 +256,7 @@ class FundraisingControllerSystemTest {
         Customer creator = customerRepository.save(Customer.builder()
                 .username("patch_creator_3")
                 .email("patch_creator_3@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = fundraisingRepository.save(Fundraising.builder()
@@ -255,6 +274,7 @@ class FundraisingControllerSystemTest {
         );
 
         mockMvc.perform(patch("/api/fundraisings/{id}", campaign.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(creator))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validPatch)))
                 .andExpect(status().isOk())

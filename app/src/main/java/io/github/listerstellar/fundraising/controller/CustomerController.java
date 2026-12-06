@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,16 +40,24 @@ public class CustomerController {
     }
 
     @GetMapping
-    @Operation(summary = "Get all customers", description = "Retrieves a list of all registered customers")
-    @ApiResponse(responseCode = "200", description = "List of customers retrieved successfully")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Get all customers (ADMIN)", description = "Retrieves a list of all registered customers")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "List of customers retrieved successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Admin role required")
+    })
     public ResponseEntity<List<CustomerResponseDto>> getCustomers() {
         return ResponseEntity.ok(customerService.getCustomers());
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get customer by ID", description = "Retrieves a customer by their unique UUID")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Get customer by ID", description = "Retrieves own customer profile (or any profile as ADMIN) by UUID")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Customer found"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to view another user's account"),
             @ApiResponse(responseCode = "404", description = "Customer not found")
     })
     public ResponseEntity<CustomerResponseDto> getCustomerById(
@@ -57,10 +66,13 @@ public class CustomerController {
     }
 
     @GetMapping("/search")
-    @Operation(summary = "Search customer by username or email", description = "Finds customer by unique username or email")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Search customer by username or email (ADMIN)", description = "Finds customer by unique username or email")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Customer found"),
             @ApiResponse(responseCode = "400", description = "Neither username nor email provided"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Admin role required"),
             @ApiResponse(responseCode = "404", description = "Customer not found")
     })
     public ResponseEntity<CustomerResponseDto> searchCustomer(
@@ -77,11 +89,14 @@ public class CustomerController {
     }
 
     @PostMapping
-    @Operation(summary = "Create a customer", description = "Registers a new customer account")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Create a customer (ADMIN)", description = "Admin endpoint to create a customer account with password and optional role")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Customer created successfully",
                     headers = @Header(name = "Location", description = "URI of the newly created customer")),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Admin role required"),
             @ApiResponse(responseCode = "409", description = "Username or email already exists")
     })
     public ResponseEntity<CustomerResponseDto> createCustomer(
@@ -91,10 +106,13 @@ public class CustomerController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update customer", description = "Fully updates an existing customer profile")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Update customer", description = "Fully updates own customer profile (or any profile as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Customer updated successfully"),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's account or role"),
             @ApiResponse(responseCode = "404", description = "Customer not found"),
             @ApiResponse(responseCode = "409", description = "Username or email conflict with another account")
     })
@@ -105,10 +123,13 @@ public class CustomerController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "Partial update customer", description = "Partially updates an existing customer profile")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Partial update customer", description = "Partially updates own customer profile (or any profile as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Customer partially updated"),
             @ApiResponse(responseCode = "400", description = "Invalid request payload"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's account or role"),
             @ApiResponse(responseCode = "404", description = "Customer not found"),
             @ApiResponse(responseCode = "409", description = "Username or email conflict with another account")
     })
@@ -119,9 +140,12 @@ public class CustomerController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete customer", description = "Deletes a customer account by UUID along with associated campaigns and donations")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Delete customer", description = "Deletes own customer account (or any account as ADMIN) along with associated campaigns and donations")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Customer deleted successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to delete another user's account"),
             @ApiResponse(responseCode = "404", description = "Customer not found")
     })
     public ResponseEntity<Void> deleteCustomer(
@@ -131,9 +155,12 @@ public class CustomerController {
     }
 
     @GetMapping("/{id}/favourites")
-    @Operation(summary = "Get favourite campaigns", description = "Retrieves all campaigns favourited by customer")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Get favourite campaigns", description = "Retrieves all campaigns favourited by own account (or any account as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "List of favourite campaigns retrieved"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to view another user's favourites"),
             @ApiResponse(responseCode = "404", description = "Customer not found")
     })
     public ResponseEntity<List<FundraisingResponseDto>> getFavouriteFundraisingsById(
@@ -142,9 +169,12 @@ public class CustomerController {
     }
 
     @PostMapping("/{id}/favourites/{fundraisingId}")
-    @Operation(summary = "Add campaign to favourites", description = "Adds a campaign to customer favourites (M:N link)")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Add campaign to favourites", description = "Adds a campaign to own favourites (or any user's favourites as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Campaign added to favourites"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's favourites"),
             @ApiResponse(responseCode = "404", description = "Customer or campaign not found")
     })
     public ResponseEntity<Void> addFavouriteFundraising(
@@ -155,9 +185,12 @@ public class CustomerController {
     }
 
     @DeleteMapping("/{id}/favourites/{fundraisingId}")
-    @Operation(summary = "Remove campaign from favourites", description = "Removes a campaign from customer favourites (M:N unlink)")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Remove campaign from favourites", description = "Removes a campaign from own favourites (or any user's favourites as ADMIN)")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Campaign removed from favourites"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Forbidden to modify another user's favourites"),
             @ApiResponse(responseCode = "404", description = "Customer or campaign not found")
     })
     public ResponseEntity<Void> deleteFavouriteFundraising(

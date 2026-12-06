@@ -14,6 +14,7 @@ A modern, high-performance platform powering charitable fundraising and crowdfun
 ## 📑 Table of Contents
 
 - [Architectural Overview](#-architectural-overview)
+- [Authentication & Authorization](#-authentication--authorization)
 - [Data Model & Database Schema](#-data-model--database-schema)
 - [Real-Time Analytics & Aggregation](#-real-time-analytics--aggregation)
 - [Core Business Workflows](#-core-business-workflows)
@@ -69,6 +70,25 @@ The application is structured following a **Three-Tier Layered Architecture** wi
 
 ---
 
+## 🔐 Authentication & Authorization
+
+The platform uses **Stateless JWT (HS256)** authentication via Spring Security with **BCrypt** password hashing (automatically generating a cryptographically random salt per password).
+
+### Auth Flow
+- **Register (`POST /api/auth/register`)**: Creates a `USER` account using `username`, `email`, and `password` (optional profile fields) and immediately returns a Bearer JWT.
+- **Login (`POST /api/auth/login`)**: Accepts either `username` or `email` (`login`) plus `password` and returns a Bearer JWT.
+- **Current Profile (`GET /api/auth/me`)**: Returns the authenticated user's profile.
+- **Default Admin Seeding**: On startup, `AdminInitializer` creates a default `ADMIN` account (`admin` / `admin@example.com` / `admin123`, configurable via `APP_ADMIN_*` environment variables) if no `ADMIN` exists in the database.
+
+### Role-Based Access Control (RBAC)
+| Role | Allowed Operations |
+|---|---|
+| **Anonymous** | Read all fundraisings (`GET /api/fundraisings/**` except `/favoured`), read donations (`GET /api/donations/**`), register & log in (`/api/auth/register`, `/api/auth/login`), Swagger/OpenAPI. |
+| **USER (`ROLE_USER`)** | All public endpoints + `GET /api/auth/me` + view/update/delete **own** account (cannot change role) + view/modify **own** favourites + create/update/delete **own** fundraisings & donations (`creatorId`/`customerId` auto-populated from JWT if omitted). |
+| **ADMIN (`ROLE_ADMIN`)** | Unrestricted access to all endpoints, including `GET /api/customers`, `GET /api/customers/search`, `POST /api/customers`, `GET /api/fundraisings/{id}/favoured`, role management, and managing any user's resources. |
+
+---
+
 ## 🗄️ Data Model & Database Schema
 
 The domain model consists of **3 domain entities** with **UUID** primary keys and **1 Many-to-Many association**, yielding exactly **4 relational database tables**:
@@ -91,6 +111,8 @@ erDiagram
         UUID id PK
         string username UK
         string email UK
+        string passwordHash
+        string role
         string firstName
         string lastName
         string phoneNumber
@@ -214,32 +236,35 @@ Machine-readable OpenAPI JSON spec:
 
 ### Summary of Endpoints
 
-| Resource | Method | Path | Description | Success Status |
-|---|---|---|---|---|
-| **Customers** | `GET` | `/api/customers` | List all registered customers | `200 OK` |
-| | `GET` | `/api/customers/{id}` | Get customer by UUID | `200 OK` |
-| | `GET` | `/api/customers/search` | Search by `?username=` or `?email=` | `200 OK` |
-| | `POST` | `/api/customers` | Register customer (sets `Location` header) | `201 Created` |
-| | `PUT` | `/api/customers/{id}` | Full profile update | `200 OK` |
-| | `PATCH` | `/api/customers/{id}` | Partial profile update | `200 OK` |
-| | `DELETE` | `/api/customers/{id}` | Delete customer | `204 No Content` |
-| **Favourites (M:N)** | `GET` | `/api/customers/{id}/favourites` | Get customer's favourited campaigns | `200 OK` |
-| | `POST` | `/api/customers/{id}/favourites/{fundraisingId}` | Add campaign to favourites | `204 No Content` |
-| | `DELETE`| `/api/customers/{id}/favourites/{fundraisingId}` | Remove campaign from favourites | `204 No Content` |
-| **Fundraisings** | `GET` | `/api/fundraisings` | List all fundraising campaigns | `200 OK` |
-| | `GET` | `/api/fundraisings/{id}` | Get campaign by UUID | `200 OK` |
-| | `POST` | `/api/fundraisings` | Create campaign (sets `Location` header) | `201 Created` |
-| | `PUT` | `/api/fundraisings/{id}` | Full update of campaign | `200 OK` |
-| | `PATCH` | `/api/fundraisings/{id}` | Partial update of campaign | `200 OK` |
-| | `DELETE` | `/api/fundraisings/{id}` | Delete campaign | `204 No Content` |
-| | `GET` | `/api/fundraisings/{id}/favoured` | Get users who favourited campaign | `200 OK` |
-| **Analytics** | `GET` | `/api/fundraisings/{id}/top-donors` | Top-N donors ranked by total sum | `200 OK` |
-| **Donations** | `GET` | `/api/donations` | List donations (`?customerId=`, `?fundraisingId=`) | `200 OK` |
-| | `GET` | `/api/donations/{id}` | Get donation by UUID | `200 OK` |
-| | `POST` | `/api/donations` | Submit donation (sets `Location` header) | `201 Created` |
-| | `PUT` | `/api/donations/{id}` | Full update of donation | `200 OK` |
-| | `PATCH` | `/api/donations/{id}` | Partial update of donation | `200 OK` |
-| | `DELETE` | `/api/donations/{id}` | Delete donation | `204 No Content` |
+| Resource | Method | Path | Access | Description | Success Status |
+|---|---|---|---|---|---|
+| **Auth** | `POST` | `/api/auth/register` | Public | Register `USER` account and issue JWT | `201 Created` |
+| | `POST` | `/api/auth/login` | Public | Log in via username or email + password | `200 OK` |
+| | `GET` | `/api/auth/me` | Authenticated | Get currently authenticated user profile | `200 OK` |
+| **Customers** | `GET` | `/api/customers` | `ADMIN` | List all registered customers | `200 OK` |
+| | `GET` | `/api/customers/{id}` | Owner / `ADMIN` | Get customer by UUID | `200 OK` |
+| | `GET` | `/api/customers/search` | `ADMIN` | Search by `?username=` or `?email=` | `200 OK` |
+| | `POST` | `/api/customers` | `ADMIN` | Create customer with password & optional role | `201 Created` |
+| | `PUT` | `/api/customers/{id}` | Owner / `ADMIN` | Full profile update | `200 OK` |
+| | `PATCH` | `/api/customers/{id}` | Owner / `ADMIN` | Partial profile update | `200 OK` |
+| | `DELETE` | `/api/customers/{id}` | Owner / `ADMIN` | Delete customer (cascades campaigns & donations) | `204 No Content` |
+| **Favourites (M:N)** | `GET` | `/api/customers/{id}/favourites` | Owner / `ADMIN` | Get customer's favourited campaigns | `200 OK` |
+| | `POST` | `/api/customers/{id}/favourites/{fundraisingId}` | Owner / `ADMIN` | Add campaign to favourites | `204 No Content` |
+| | `DELETE`| `/api/customers/{id}/favourites/{fundraisingId}` | Owner / `ADMIN` | Remove campaign from favourites | `204 No Content` |
+| **Fundraisings** | `GET` | `/api/fundraisings` | Public | List all fundraising campaigns | `200 OK` |
+| | `GET` | `/api/fundraisings/{id}` | Public | Get campaign by UUID | `200 OK` |
+| | `POST` | `/api/fundraisings` | Authenticated | Create campaign (defaults creator to JWT user) | `201 Created` |
+| | `PUT` | `/api/fundraisings/{id}` | Owner / `ADMIN` | Full update of campaign | `200 OK` |
+| | `PATCH` | `/api/fundraisings/{id}` | Owner / `ADMIN` | Partial update of campaign | `200 OK` |
+| | `DELETE` | `/api/fundraisings/{id}` | Owner / `ADMIN` | Delete campaign (cascades donations & favourites) | `204 No Content` |
+| | `GET` | `/api/fundraisings/{id}/favoured` | `ADMIN` | Get users who favourited campaign | `200 OK` |
+| **Analytics** | `GET` | `/api/fundraisings/{id}/top-donors` | Public | Top-N donors ranked by total sum | `200 OK` |
+| **Donations** | `GET` | `/api/donations` | Public | List donations (`?customerId=`, `?fundraisingId=`) | `200 OK` |
+| | `GET` | `/api/donations/{id}` | Public | Get donation by UUID | `200 OK` |
+| | `POST` | `/api/donations` | Authenticated | Submit donation (defaults donor to JWT user) | `201 Created` |
+| | `PUT` | `/api/donations/{id}` | Owner / `ADMIN` | Full update of donation | `200 OK` |
+| | `PATCH` | `/api/donations/{id}` | Owner / `ADMIN` | Partial update of donation | `200 OK` |
+| | `DELETE` | `/api/donations/{id}` | Owner / `ADMIN` | Delete donation | `204 No Content` |
 
 ---
 

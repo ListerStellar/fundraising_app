@@ -37,6 +37,7 @@ class FundraisingRepositoryIntegrationTest {
         Customer creator = Customer.builder()
                 .username("creator1")
                 .email("creator1@example.com")
+                .passwordHash("test_hash")
                 .firstName("John")
                 .lastName("Doe")
                 .build();
@@ -62,11 +63,13 @@ class FundraisingRepositoryIntegrationTest {
         Customer customer = entityManager.persistAndFlush(Customer.builder()
                 .username("supporter")
                 .email("supporter@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Customer creator = entityManager.persistAndFlush(Customer.builder()
                 .username("organizer")
                 .email("organizer@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = entityManager.persistAndFlush(Fundraising.builder()
@@ -90,6 +93,7 @@ class FundraisingRepositoryIntegrationTest {
         Customer creator = entityManager.persistAndFlush(Customer.builder()
                 .username("org")
                 .email("org@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising targetCampaign = entityManager.persistAndFlush(Fundraising.builder()
@@ -107,6 +111,7 @@ class FundraisingRepositoryIntegrationTest {
         Customer alice = entityManager.persistAndFlush(Customer.builder()
                 .username("alice")
                 .email("alice@example.com")
+                .passwordHash("test_hash")
                 .firstName("Alice")
                 .lastName("Wonder")
                 .build());
@@ -114,6 +119,7 @@ class FundraisingRepositoryIntegrationTest {
         Customer bob = entityManager.persistAndFlush(Customer.builder()
                 .username("bob")
                 .email("bob@example.com")
+                .passwordHash("test_hash")
                 .firstName("Bob")
                 .lastName("Builder")
                 .build());
@@ -121,6 +127,7 @@ class FundraisingRepositoryIntegrationTest {
         Customer charlie = entityManager.persistAndFlush(Customer.builder()
                 .username("charlie")
                 .email("charlie@example.com")
+                .passwordHash("test_hash")
                 .firstName("Charlie")
                 .lastName("Brown")
                 .build());
@@ -161,11 +168,13 @@ class FundraisingRepositoryIntegrationTest {
         Customer customer1 = entityManager.persistAndFlush(Customer.builder()
                 .username("fan1")
                 .email("fan1@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Customer customer2 = entityManager.persistAndFlush(Customer.builder()
                 .username("fan2")
                 .email("fan2@example.com")
+                .passwordHash("test_hash")
                 .build());
 
         Fundraising campaign = entityManager.persistAndFlush(Fundraising.builder()

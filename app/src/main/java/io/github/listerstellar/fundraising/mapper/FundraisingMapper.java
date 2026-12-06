@@ -31,6 +31,7 @@ public class FundraisingMapper {
                 fundraising.getGoal(),
                 fundraising.getDescription(),
                 fundraising.getCreator().getId(),
+                fundraising.getCreator().getUsername(),
                 favouriteCustomers
         );
     }
