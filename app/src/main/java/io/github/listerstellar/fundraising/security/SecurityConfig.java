@@ -63,6 +63,8 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.svg", "/favicon.ico", "/css/**", "/js/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/campaigns", "/campaigns/*", "/donations", "/favourites", "/profile", "/admin", "/login", "/register").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/customers", "/api/customers/search").hasRole("ADMIN")

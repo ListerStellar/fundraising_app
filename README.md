@@ -14,6 +14,7 @@ A modern, high-performance platform powering charitable fundraising and crowdfun
 ## 📑 Table of Contents
 
 - [Architectural Overview](#-architectural-overview)
+- [Web Frontend (Built-in SPA)](#-web-frontend-built-in-spa)
 - [Authentication & Authorization](#-authentication--authorization)
 - [Data Model & Database Schema](#-data-model--database-schema)
 - [Real-Time Analytics & Aggregation](#-real-time-analytics--aggregation)
@@ -70,6 +71,17 @@ The application is structured following a **Three-Tier Layered Architecture** wi
 
 ---
 
+## 🎨 Web Frontend (Built-in SPA)
+
+The application ships with a built-in, minimalist Single-Page Application served directly by Spring Boot at **`http://localhost:8080/`** — zero external build pipeline and zero CORS overhead (same-origin with `/api/**`).
+
+- **Zero-Dependency Stack**: Built with semantic Vanilla HTML, modern CSS custom properties, and native ES Modules under `app/src/main/resources/static/`.
+- **Light & Dark Theme**: Instant theme toggle with persisted user preference and clean, accessible typography.
+- **History API SPA Routing**: Deep-linkable client routes (`/campaigns`, `/campaigns/{id}`, `/donations`, `/favourites`, `/profile`, `/admin`, `/login`, `/register`) forwarded transparently to `/index.html` by `SpaForwardController` (annotated with `@Hidden` so OpenAPI specs remain strictly REST-only).
+- **Full User & Admin Capabilities**: Browse campaigns and live top-donor leaderboards, register/log in with stateless JWT, create/edit campaigns, submit donations, manage favourites and profile settings, plus a dedicated Admin console for customer directory, search, and role management.
+
+---
+
 ## 🔐 Authentication & Authorization
 
 The platform uses **Stateless JWT (HS256)** authentication via Spring Security with **BCrypt** password hashing (automatically generating a cryptographically random salt per password).
@@ -83,7 +95,7 @@ The platform uses **Stateless JWT (HS256)** authentication via Spring Security w
 ### Role-Based Access Control (RBAC)
 | Role | Allowed Operations |
 |---|---|
-| **Anonymous** | Read all fundraisings (`GET /api/fundraisings/**` except `/favoured`), read donations (`GET /api/donations/**`), register & log in (`/api/auth/register`, `/api/auth/login`), Swagger/OpenAPI. |
+| **Anonymous** | Access the built-in Web Frontend (`/`, static assets, and SPA routes), read all fundraisings (`GET /api/fundraisings/**` except `/favoured`), read donations (`GET /api/donations/**`), register & log in (`/api/auth/register`, `/api/auth/login`), Swagger/OpenAPI. |
 | **USER (`ROLE_USER`)** | All public endpoints + `GET /api/auth/me` + view/update/delete **own** account (cannot change role) + view/modify **own** favourites + create/update/delete **own** fundraisings & donations (`creatorId`/`customerId` auto-populated from JWT if omitted). |
 | **ADMIN (`ROLE_ADMIN`)** | Unrestricted access to all endpoints, including `GET /api/customers`, `GET /api/customers/search`, `POST /api/customers`, `GET /api/fundraisings/{id}/favoured`, role management, and managing any user's resources. |
 
@@ -302,7 +314,8 @@ Spins up the Spring Boot app, PostgreSQL 16 database, and Adminer web GUI:
 docker compose up --build
 ```
 
-- **Backend API**: `http://localhost:8080`
+- **Web Frontend (SPA)**: `http://localhost:8080/`
+- **Backend API**: `http://localhost:8080/api`
 - **Swagger UI**: `http://localhost:8080/swagger-ui.html`
 - **OpenAPI Schema**: `http://localhost:8080/api-docs`
 - **Adminer DB Manager**: `http://localhost:8081` (System: `PostgreSQL`, Server: `db`, Username: `admin`, Password: `admin`, Database: `fundraising_db`)
