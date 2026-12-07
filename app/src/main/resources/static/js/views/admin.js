@@ -580,6 +580,7 @@ async function openEditUserModal(userId, onSaved) {
         const origLast = freshUser.lastName ?? '';
         const origPhone = freshUser.phoneNumber ?? '';
 
+        // why: PATCH treats null as "leave unchanged", so clearing a saved optional field requires a full PUT (which also requires a password).
         const clearedOptional =
           (origFirst !== '' && firstName === '') ||
           (origLast !== '' && lastName === '') ||

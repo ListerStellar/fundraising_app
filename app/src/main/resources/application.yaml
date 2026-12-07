@@ -29,9 +29,3 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     operations-sorter: method
-  info:
-    title: Fundraising Platform REST API
-    description: Modern RESTful service for managing charitable fundraisings, donors, and favourites.
-    version: 1.0.0
-    contact:
-      name: Developer

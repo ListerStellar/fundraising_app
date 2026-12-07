@@ -45,6 +45,8 @@ public class Fundraising {
 
     @PreRemove
     private void removeFromFavourites() {
+        // Customer owns the M:N join table, so unlink from the owning side before deletion
+        // to prevent PostgreSQL FK constraint violations; iterate over a copy to avoid ConcurrentModificationException.
         for (Customer customer : new HashSet<>(favouredByCustomers)) {
             customer.getFavouriteFundraisings().remove(this);
         }

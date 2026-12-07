@@ -69,6 +69,7 @@ public interface DonationService {
      *
      * @param donationRequestDto donation creation data
      * @return created donation response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is not an admin and attempts to donate on another customer's behalf
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if donor or campaign is not found
      */
     DonationResponseDto createDonation(DonationRequestDto donationRequestDto);
@@ -79,6 +80,7 @@ public interface DonationService {
      * @param donationId UUID of the donation to update
      * @param donationRequestDto new donation data
      * @return updated donation response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the donor, or attempts a non-admin ownership reassignment
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if donation, donor, or campaign is not found
      */
     DonationResponseDto updateDonation(UUID donationId, DonationRequestDto donationRequestDto);
@@ -89,6 +91,7 @@ public interface DonationService {
      * @param donationId UUID of the donation to update
      * @param donationPatchRequestDto partial donation data
      * @return updated donation response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the donor, or attempts a non-admin ownership reassignment
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if donation, donor, or campaign is not found
      */
     DonationResponseDto partialUpdateDonation(UUID donationId, DonationPatchRequestDto donationPatchRequestDto);
@@ -97,6 +100,7 @@ public interface DonationService {
      * Deletes a donation by its unique identifier.
      *
      * @param donationId UUID of the donation to delete
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the donor
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if donation is not found
      */
     void deleteDonation(UUID donationId);
@@ -108,6 +112,7 @@ public interface DonationService {
      * @param limit maximum number of top donors to return
      * @return list of top donor DTOs ordered by total amount descending
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if campaign not found
+     * @throws IllegalArgumentException if {@code limit < 1}
      */
     List<TopDonorDto> getTopDonorsByFundraisingId(UUID fundraisingId, int limit);
 }

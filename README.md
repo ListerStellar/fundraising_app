@@ -35,16 +35,17 @@ The application is structured following a **Three-Tier Layered Architecture** wi
                          │
                          ▼  (JSON / HTTP)
  ┌─────────────────────────────────────────────────────────┐
- │               Presentation Layer (REST)                 │
- │  - CustomerController, FundraisingController,           │
- │    DonationController                                   │
+ │               Presentation Layer (REST & SPA)           │
+ │  - AuthController, CustomerController,                  │
+ │    FundraisingController, DonationController,           │
+ │    SpaForwardController                                 │
  │  - OpenAPI 3.0 / Swagger Annotations & Location Headers │
  └─────────────────────────┬───────────────────────────────┘
                            │  (DTO Records: Request / Response)
                            ▼
  ┌─────────────────────────────────────────────────────────┐
  │             Application Logic Layer (Services)          │
- │  - CustomerService, FundraisingService,                 │
+ │  - AuthService, CustomerService, FundraisingService,    │
  │    DonationService, FavouriteService                    │
  │  - Transaction boundaries, Domain Validations,          │
  │    Cross-Service Orchestration, Clean Entity Mappers    │
@@ -163,7 +164,7 @@ To provide real-time campaign leaderboard analytics, the platform utilizes datab
 **"Retrieve the Top-N most generous donors for a given fundraising campaign, ordered by their total accumulated donation amount."**
 
 ### Implementation Details
-- **Location**: [`DonationRepository.java`](file:///app/src/main/java/io/github/listerstellar/fundraising/repository/DonationRepository.java)
+- **Location**: [`DonationRepository.java`](app/src/main/java/io/github/listerstellar/fundraising/repository/DonationRepository.java)
 - **Endpoint**: `GET /api/fundraisings/{id}/top-donors?limit=5`
 - **JPQL Query**:
 ```java
@@ -195,47 +196,52 @@ List<TopDonorDto> findTopDonorsByFundraisingId(@Param("fundraisingId") UUID fund
 
 ## 🔄 Core Business Workflows
 
-The platform supports a comprehensive **Multi-Step Donation & Loyalty Workflow** designed for frontend clients (Web / Mobile / Desktop):
+The built-in Web SPA implements a single-click **Smart Donate & Loyalty Workflow** (in [`donations.js`](app/src/main/resources/static/js/views/donations.js)) that orchestrates multiple REST endpoints and client-side business rules when a user clicks **Donate**:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Donor Client
+    actor User as Donor (Web SPA)
     participant API as Backend REST API
     participant DB as PostgreSQL
 
-    User->>API: 1. GET /api/fundraisings/{id} (Check Campaign Status)
-    API->>DB: Query campaign goal & status
-    DB-->>API: Return details
-    API-->>User: Campaign details (target, remaining goal)
+    User->>API: 1a. GET /api/fundraisings/{id} (Verify campaign & goal)
+    User->>API: 1b. GET /api/donations?fundraisingId={id} (Live progress)
+    API->>DB: Query campaign & existing donations
+    DB-->>API: Campaign goal & donations
+    API-->>User: Live raisedBefore & goal
 
-    User->>API: 2. GET /api/customers/{id} (Verify Donor Identity)
-    API-->>User: Donor verified
+    opt If raisedBefore >= goal
+        User->>User: Prompt confirmation to contribute above goal
+    end
 
-    User->>User: 3. Client Validation (Payment balance >= donation amount)
-
-    User->>API: 4. POST /api/donations (Submit Donation)
+    User->>API: 2. POST /api/donations (Submit Donation)
     API->>DB: Insert into donation table
     DB-->>API: Donation saved
     API-->>User: 201 Created (Location: /api/donations/{donationId})
 
-    opt If Donation Amount >= 100 EUR
-        User->>API: 5. POST /api/customers/{id}/favourites/{fundraisingId} (Auto-favourite)
-        API->>DB: Insert into favourite_customer_fundraising
-        API-->>User: 204 No Content (Auto-added to favourites)
+    opt If single amount >= 100 EUR or cumulative donor total >= 100 EUR
+        opt If admin donating on another user's behalf
+            User->>API: 3a. GET /api/customers/{id}/favourites (Check existing)
+            API-->>User: Current favourites
+        end
+        opt If not yet favourited
+            User->>API: 3b. POST /api/customers/{id}/favourites/{fundraisingId}
+            API->>DB: Insert into favourite_customer_fundraising
+            API-->>User: 204 No Content (Auto-added to favourites)
+        end
     end
 
-    User->>API: 6. GET /api/fundraisings/{id}/top-donors?limit=5 (Fetch Live Leaderboard)
+    User->>API: 4. GET /api/fundraisings/{id}/top-donors?limit=5 (Check Leaderboard)
     API->>DB: Execute JPQL aggregation
     DB-->>API: Ranked top donors
-    API-->>User: 200 OK (Render updated leaderboard)
+    API-->>User: 200 OK (Highlight Top-5 rank & goal milestone)
 ```
 
-1. **Step 1: Campaign Validation** — Client verifies that the campaign exists and computes progress toward the goal.
-2. **Step 2: Donor Authentication & Validation** — Client verifies the donor's profile and active account.
-3. **Step 3: Contribution Creation** — Dispatches `POST /api/donations`, verifying `201 Created` and inspecting `Location`.
-4. **Step 4: Loyalty Auto-Favouriting Rule** — If the contribution exceeds a milestone threshold (e.g., $\ge$ 100 EUR), the client automatically links the campaign to favourites (`POST /api/customers/{id}/favourites/{fundraisingId}`).
-5. **Step 5: Dynamic Leaderboard Refresh** — Requests `GET /api/fundraisings/{id}/top-donors` to update the real-time campaign leaderboard.
+1. **Step 1: Live Campaign & Progress Pre-Check** — Fetches live campaign details (`GET /api/fundraisings/{id}`) and existing contributions (`GET /api/donations?fundraisingId={id}`) in parallel to verify the campaign exists, calculate live `raisedBefore` vs. `goal`, ask for confirmation if the campaign is already funded, and detect whether this donation crosses the 100% goal milestone.
+2. **Step 2: Contribution Creation** — Submits `POST /api/donations` to persist the donation.
+3. **Step 3: Loyalty Auto-Favourite Rule** — If the single contribution or the donor's cumulative total for that campaign reaches **€100+**, checks whether the campaign is already in the donor's favourites (from local state for self, or `GET /api/customers/{id}/favourites` when an admin donates on another user's behalf) and automatically links it via `POST /api/customers/{id}/favourites/{fundraisingId}`. Wrapped safely so an optional favourite error never masks a completed donation.
+4. **Step 4: Live Leaderboard Check & Summary Feedback** — Queries `GET /api/fundraisings/{id}/top-donors?limit=5` to see whether the donor entered the Top 5 and presents a unified summary toast (amount donated, goal reached milestone, auto-favourited status, and Top-5 rank).
 
 ---
 
@@ -282,25 +288,26 @@ Machine-readable OpenAPI JSON spec:
 
 ## 🧪 Automated Testing Strategy
 
-The test suite covers the entire system across **3 distinct architectural tiers** using JUnit 5, Mockito, Spring Data JPA Test, and MockMvc:
+The test suite comprises **77 automated tests** covering the entire system across **3 distinct architectural tiers** using JUnit 5, Mockito, Spring Data JPA Test, and MockMvc:
 
 1. **Unit Tests (Service Layer in Isolation)**:
-   - `CustomerServiceImplTest`, `FundraisingServiceImplTest`, `DonationServiceImplTest`, `FavouriteServiceImplTest`.
+   - `AuthServiceImplTest`, `CustomerServiceImplTest`, `FundraisingServiceImplTest`, `DonationServiceImplTest`, `FavouriteServiceImplTest`.
    - Built with Mockito (`@ExtendWith(MockitoExtension.class)`, `@Mock`, `@InjectMocks`).
-   - Verifies isolated business logic, validations, and custom exception handling (`CustomerAlreadyExistsException`, `EntityNotFoundException`).
+   - Verifies isolated business logic, JWT authentication/registration flows, validations, and custom exception handling (`CustomerAlreadyExistsException`, `EntityNotFoundException`).
 2. **Integration Tests (Persistence Layer)**:
    - `FundraisingRepositoryIntegrationTest`, `CustomerRepositoryIntegrationTest`, `DonationRepositoryIntegrationTest`.
    - Built with `@DataJpaTest` against an in-memory SQL database.
    - Validates entity mappings, foreign key constraints, Many-to-Many associations, and **executes the JPQL Top-5 donors query**.
-3. **System Tests (End-to-End via HTTP API)**:
-   - `CustomerControllerSystemTest`, `FundraisingControllerSystemTest`, `DonationControllerSystemTest`.
+3. **System & Context Tests (End-to-End via HTTP API)**:
+   - `AuthAndAuthorizationSystemTest`, `CustomerControllerSystemTest`, `FundraisingControllerSystemTest`, `DonationControllerSystemTest`, `SpaForwardControllerSystemTest`, `FundraisingApplicationTests`.
    - Built with `@SpringBootTest` and `@AutoConfigureMockMvc`.
-   - Validates the entire pipeline: HTTP Requests $\to$ Filters $\to$ Controllers $\to$ Services $\to$ DB, verifying status codes (`201`, `200`, `204`, `400`, `404`, `409`) and `Location` headers.
+   - Validates the entire pipeline: HTTP Requests $\to$ Security Filters $\to$ Controllers $\to$ Services $\to$ DB, verifying RBAC rules, SPA route forwarding, status codes (`201`, `200`, `204`, `400`, `401`, `403`, `404`, `409`), and `Location` headers.
 
 ### Executing Tests
 ```bash
 cd app
-./gradlew test
+./gradlew test          # macOS / Linux
+.\gradlew.bat test      # Windows
 ```
 
 ---
@@ -315,17 +322,26 @@ docker compose up --build
 ```
 
 - **Web Frontend (SPA)**: `http://localhost:8080/`
+- **Default Admin Login**: username `admin` / password `admin123` (seeded automatically on first startup; override via `APP_ADMIN_USERNAME`, `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD`)
 - **Backend API**: `http://localhost:8080/api`
 - **Swagger UI**: `http://localhost:8080/swagger-ui.html`
 - **OpenAPI Schema**: `http://localhost:8080/api-docs`
 - **Adminer DB Manager**: `http://localhost:8081` (System: `PostgreSQL`, Server: `db`, Username: `admin`, Password: `admin`, Database: `fundraising_db`)
 
 ### Option 2: Local Gradle Run
-Make sure PostgreSQL is running on port 5432:
+Ensure PostgreSQL is running on port `5432` with database `fundraising_db` and credentials `admin` / `admin` (or override via `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`):
 
 ```bash
 cd app
-./gradlew bootRun
+./gradlew bootRun          # macOS / Linux
+.\gradlew.bat bootRun      # Windows
+```
+
+### Optional: Seed Realistic Demo Data
+With the server running on `http://localhost:8080`, you can populate sample users, campaigns, donations, and favourites using the included Python script:
+
+```bash
+python scripts/seed_demo_data.py
 ```
 
 ---
@@ -345,5 +361,5 @@ cd app
 | **Endpoint Documentation** | ✅ | Semantic operation summaries, parameters, and status code descriptions |
 | **Clean Javadoc Documentation** | ✅ | Concise documentation on all public service interface methods |
 | **Decoupled DTO Model** | ✅ | Immutable Java `record` classes for requests and responses |
-| **Automated Testing Suite (3 Levels)** | ✅ | 35 tests across Unit (Mockito), Integration (`@DataJpaTest`), and System (`MockMvc`) |
+| **Automated Testing Suite (3 Levels)** | ✅ | 77 automated tests across Unit (Mockito), Integration (`@DataJpaTest`), and System (`MockMvc`) |
 | **Dockerized Infrastructure** | ✅ | Multi-stage Dockerfile and Docker Compose orchestration |

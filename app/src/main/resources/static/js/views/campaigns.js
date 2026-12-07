@@ -537,6 +537,7 @@ export async function openCampaignFormModal({ campaign = null, onSuccess } = {})
                         closeModal();
                         showToast(`Campaign "${saved.name}" created!`, 'success');
                     } else {
+                        // why: PATCH ignores null fields to support partial updates, so clearing an existing description requires a full PUT.
                         const hadDescription = Boolean(
                             campaign.description && campaign.description.trim() !== ''
                         );

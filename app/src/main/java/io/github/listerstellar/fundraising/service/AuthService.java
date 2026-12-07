@@ -32,6 +32,8 @@ public interface AuthService {
      * Retrieves the profile of the currently authenticated customer.
      *
      * @return current customer's response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if no authenticated user is present
+     * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if the authenticated customer no longer exists
      */
     CustomerResponseDto getCurrentCustomer();
 }

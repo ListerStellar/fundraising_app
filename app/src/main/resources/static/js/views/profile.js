@@ -314,6 +314,7 @@ export async function renderProfileView(container) {
     const origLast = freshCustomer.lastName ?? '';
     const origPhone = freshCustomer.phoneNumber ?? '';
 
+    // why: PATCH treats null as "leave unchanged", so clearing a saved optional field requires a full PUT (which also requires a password).
     const clearedOptional =
       (origFirst !== '' && firstName === '') ||
       (origLast !== '' && lastName === '') ||

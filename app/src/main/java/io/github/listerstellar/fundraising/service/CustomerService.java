@@ -34,6 +34,7 @@ public interface CustomerService {
      *
      * @param customerId UUID of the customer
      * @return customer response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the requested customer
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if customer is not found
      */
     CustomerResponseDto getCustomerById(UUID customerId);
@@ -61,6 +62,7 @@ public interface CustomerService {
      *
      * @param customerRequestDto customer registration data
      * @return created customer response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is not an admin
      * @throws io.github.listerstellar.fundraising.exception.CustomerAlreadyExistsException if username or email is already taken
      */
     CustomerResponseDto createCustomer(CustomerRequestDto customerRequestDto);
@@ -71,6 +73,7 @@ public interface CustomerService {
      * @param customerId UUID of the customer to update
      * @param customerRequestDto new profile data
      * @return updated customer response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the target customer, or attempts a non-admin role change
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if customer is not found
      * @throws io.github.listerstellar.fundraising.exception.CustomerAlreadyExistsException if new username/email is taken by another customer
      */
@@ -82,6 +85,7 @@ public interface CustomerService {
      * @param customerId UUID of the customer to update
      * @param customerPatchRequestDto partial profile data
      * @return updated customer response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the target customer, or attempts a non-admin role change
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if customer is not found
      * @throws io.github.listerstellar.fundraising.exception.CustomerAlreadyExistsException if new username/email is taken by another customer
      */
@@ -91,6 +95,7 @@ public interface CustomerService {
      * Deletes a customer by unique identifier.
      *
      * @param customerId UUID of the customer to delete
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the target customer
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if customer is not found
      */
     void deleteCustomerById(UUID customerId);

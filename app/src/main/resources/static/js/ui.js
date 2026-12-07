@@ -43,6 +43,7 @@ export function calcProgress(raised, goal) {
   return { raisedNum, goalNum, percent, clampedPercent };
 }
 
+// why: Client-side aggregation keeps FundraisingResponseDto decoupled from donation totals and avoids extra per-campaign API calls.
 export function aggregateDonationsByCampaign(donations) {
   const map = new Map();
   for (const donation of donations || []) {

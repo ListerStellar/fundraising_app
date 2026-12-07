@@ -65,6 +65,7 @@ export async function request(path, { method = 'GET', body, query, auth = true }
   }
 
   if (!res.ok) {
+    // why: Auto-logout on expired/invalid JWTs, but exclude /api/auth/login so wrong-password attempts show a form error instead of clearing state.
     if (res.status === 401 && auth && token && path !== '/api/auth/login') {
       clearAuth();
     }

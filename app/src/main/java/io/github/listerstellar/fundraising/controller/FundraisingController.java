@@ -143,6 +143,7 @@ public class FundraisingController {
             description = "Calculates and ranks top donors for a specific campaign by total donated sum")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Top donors ranked successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid limit parameter (must be >= 1)"),
             @ApiResponse(responseCode = "404", description = "Campaign not found")
     })
     public ResponseEntity<List<TopDonorDto>> getTopDonors(

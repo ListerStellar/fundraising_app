@@ -43,6 +43,7 @@ public interface FundraisingService {
      *
      * @param fundraisingRequestDto campaign creation data
      * @return created fundraising response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is not an admin and attempts to create a campaign for another customer
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if creator customer does not exist
      */
     FundraisingResponseDto createFundraising(FundraisingRequestDto fundraisingRequestDto);
@@ -53,6 +54,7 @@ public interface FundraisingService {
      * @param fundraisingId UUID of the fundraising to update
      * @param fundraisingRequestDto new campaign data
      * @return updated fundraising response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the campaign creator, or attempts a non-admin ownership reassignment
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if campaign or creator not found
      */
     FundraisingResponseDto updateFundraising(UUID fundraisingId, FundraisingRequestDto fundraisingRequestDto);
@@ -63,6 +65,7 @@ public interface FundraisingService {
      * @param fundraisingId UUID of the fundraising to update
      * @param fundraisingPatchRequestDto partial campaign data
      * @return updated fundraising response DTO
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the campaign creator, or attempts a non-admin ownership reassignment
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if campaign or creator not found
      */
     FundraisingResponseDto partialUpdateFundraising(UUID fundraisingId, FundraisingPatchRequestDto fundraisingPatchRequestDto);
@@ -71,6 +74,7 @@ public interface FundraisingService {
      * Deletes a fundraising campaign by its unique identifier.
      *
      * @param fundraisingId UUID of the fundraising to delete
+     * @throws org.springframework.security.access.AccessDeniedException if caller is neither an admin nor the campaign creator
      * @throws io.github.listerstellar.fundraising.exception.EntityNotFoundException if campaign not found
      */
     void deleteFundraisingById(UUID fundraisingId);

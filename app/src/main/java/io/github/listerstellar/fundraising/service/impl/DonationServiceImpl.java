@@ -94,6 +94,7 @@ public class DonationServiceImpl implements DonationService {
         Customer customer = customerService.getCustomerEntityById(effectiveCustomerId);
         Fundraising fundraising = fundraisingService.getFundraisingEntityById(donationRequestDto.fundraisingId());
         Donation donation = donationMapper.toEntity(donationRequestDto, customer, fundraising);
+        // Flush immediately so Hibernate populates @CreationTimestamp donationDate before DTO mapping for 201 Created.
         return donationMapper.toDto(donationRepository.saveAndFlush(donation));
     }
 

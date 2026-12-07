@@ -60,7 +60,8 @@ public class AuthController {
     @Operation(summary = "Get current user", description = "Returns the profile of the currently authenticated user")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Current user profile retrieved"),
-            @ApiResponse(responseCode = "401", description = "Authentication required")
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "Authenticated customer no longer exists")
     })
     public ResponseEntity<CustomerResponseDto> getCurrentUser() {
         return ResponseEntity.ok(authService.getCurrentCustomer());

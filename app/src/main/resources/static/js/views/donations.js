@@ -1,4 +1,4 @@
-import { getState, isAuthenticated, isAdmin } from '../state.js';
+import { getState, isAuthenticated, isAdmin, isFavourited, syncFavouriteLocal } from '../state.js';
 import { api } from '../api.js';
 import {
     escapeHtml,
@@ -16,6 +16,7 @@ import { refreshRoute } from '../router.js';
 import { requireAuth } from './authModal.js';
 
 const PRESET_AMOUNTS = [10, 25, 50, 100];
+const LOYALTY_FAVOURITE_THRESHOLD = 100;
 
 function truncateText(text, maxLen = 80) {
     if (!text) return '';
@@ -480,7 +481,7 @@ export async function openDonateModal({ fundraisingId = null, campaigns = null, 
                     required
                     placeholder="Enter amount in EUR"
                 />
-                <span class="form-hint">Minimum donation is €1.</span>
+                <span class="form-hint">Minimum donation is €1. Contributions of €100+ automatically add this campaign to your favourites.</span>
             </div>
 
             <div class="form-group">
@@ -561,6 +562,14 @@ export async function openDonateModal({ fundraisingId = null, campaigns = null, 
                 const selectedFundraising = form.fundraisingId.value;
                 const descTrimmed = form.description.value.trim();
 
+                if (!Number.isFinite(amountVal) || amountVal < 1) {
+                    applyFormErrors(form, {
+                        detail: 'Please enter a donation amount of at least €1.',
+                        fieldErrors: { amount: 'Donation amount must be at least €1.' },
+                    });
+                    return;
+                }
+
                 const dto = {
                     fundraisingId: selectedFundraising,
                     amount: amountVal,
@@ -571,21 +580,131 @@ export async function openDonateModal({ fundraisingId = null, campaigns = null, 
                 }
 
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Submitting...';
+                submitBtn.textContent = 'Checking campaign...';
 
                 try {
+                    // why: Smart Donate & Loyalty Workflow orchestrates 4 coordinated API steps from one button:
+                    // 1) live campaign & progress pre-check (confirming over-funding), 2) create donation,
+                    // 3) loyalty auto-favourite at €100+ single or cumulative total, 4) Top-5 leaderboard check.
+                    const [liveCampaign, existingDonations] = await Promise.all([
+                        api.fundraisings.get(selectedFundraising),
+                        api.donations.list({ fundraisingId: selectedFundraising }),
+                    ]);
+
+                    const goal = Number(liveCampaign?.goal) || 0;
+                    const raisedBefore = (existingDonations || []).reduce(
+                        (sum, d) => sum + (Number(d.amount) || 0),
+                        0
+                    );
+
+                    if (goal > 0 && raisedBefore >= goal) {
+                        const proceed = await confirmDialog({
+                            title: 'Campaign Goal Already Reached',
+                            message: `"${liveCampaign.name}" has already raised ${formatCurrency(
+                                raisedBefore
+                            )} of its ${formatCurrency(goal)} goal. Would you still like to contribute ${formatCurrency(
+                                amountVal
+                            )}?`,
+                            confirmText: 'Donate Anyway',
+                        });
+                        if (!proceed) {
+                            return;
+                        }
+                    }
+
+                    const crossedGoal =
+                        goal > 0 && raisedBefore < goal && raisedBefore + amountVal >= goal;
+
+                    if (submitBtn.isConnected) {
+                        submitBtn.textContent = 'Submitting...';
+                    }
                     const created = await api.donations.create(dto);
+                    const effectiveDonorId = created.customerId || dto.customerId || currentUser?.id;
+                    const donatedAmount = Number(created.amount) || amountVal;
+
+                    const priorByDonor = (existingDonations || [])
+                        .filter((d) => String(d.customerId) === String(effectiveDonorId))
+                        .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+                    const cumulativeByDonor = priorByDonor + donatedAmount;
+
+                    let autoFavourited = false;
+                    if (
+                        effectiveDonorId &&
+                        (donatedAmount >= LOYALTY_FAVOURITE_THRESHOLD ||
+                            cumulativeByDonor >= LOYALTY_FAVOURITE_THRESHOLD)
+                    ) {
+                        try {
+                            const isSelf = String(effectiveDonorId) === String(currentUser?.id);
+                            let alreadyFavourited = false;
+                            if (isSelf) {
+                                alreadyFavourited = isFavourited(selectedFundraising);
+                            } else {
+                                const donorFavs =
+                                    (await api.customers.getFavourites(effectiveDonorId)) || [];
+                                alreadyFavourited = donorFavs.some(
+                                    (f) => String(f.id) === String(selectedFundraising)
+                                );
+                            }
+
+                            if (!alreadyFavourited) {
+                                await api.customers.addFavourite(
+                                    effectiveDonorId,
+                                    selectedFundraising
+                                );
+                                if (isSelf) {
+                                    syncFavouriteLocal(selectedFundraising, true);
+                                }
+                                autoFavourited = true;
+                            }
+                        } catch {
+                            // Non-blocking bonus step: never mask a completed donation
+                        }
+                    }
+
+                    let topDonorRank = null;
+                    try {
+                        const topDonors =
+                            (await api.fundraisings.topDonors(selectedFundraising, 5)) || [];
+                        const rankIndex = topDonors.findIndex(
+                            (td) => String(td.customerId) === String(effectiveDonorId)
+                        );
+                        if (rankIndex !== -1) {
+                            topDonorRank = rankIndex + 1;
+                        }
+                    } catch {
+                        // Non-blocking leaderboard lookup: never mask a completed donation
+                    }
+
                     closeModal();
-                    showToast(`Thank you! Donated ${formatCurrency(created.amount)}.`, 'success');
+
+                    const highlights = [`Thank you! Donated ${formatCurrency(donatedAmount)}`];
+                    if (crossedGoal) {
+                        highlights.push('Campaign goal reached!');
+                    }
+                    if (autoFavourited) {
+                        highlights.push('Added to favourites');
+                    }
+                    if (topDonorRank !== null) {
+                        highlights.push(`Ranked #${topDonorRank} Top Donor`);
+                    }
+                    showToast(highlights.join(' · '), 'success');
+
                     if (onSuccess) {
                         await onSuccess(created);
                     } else {
                         refreshRoute();
                     }
                 } catch (err) {
-                    applyFormErrors(form, err);
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Donate';
+                    if (form.isConnected) {
+                        applyFormErrors(form, err);
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Donate';
+                    } else {
+                        showToast(
+                            err?.detail || err?.message || 'Could not complete donation.',
+                            'error'
+                        );
+                    }
                 }
             });
         },
@@ -721,6 +840,7 @@ export async function openEditDonationModal(donation, { campaigns = null, onSucc
                 const newCustomerId =
                     admin && form.customerId ? form.customerId.value : donation.customerId;
 
+                // why: PATCH ignores null fields to support partial updates, so clearing an existing description requires a full PUT.
                 const hadDescription = Boolean(
                     donation.description && donation.description.trim() !== ''
                 );
